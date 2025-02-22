@@ -1,0 +1,5 @@
+build/
+bin/
+sat_solver
+.DS_Store
+.vscode
