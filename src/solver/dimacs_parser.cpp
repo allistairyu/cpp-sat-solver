@@ -3,14 +3,14 @@
 #include <sstream>
 #include <iostream>
 
-SATInstance* DimacsParser::parseCNFFile(const std::string& filename) {
+Solver* DimacsParser::parseCNFFile(const std::string& filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
         throw std::runtime_error("Error: Cannot open DIMACS file: " + filename);
     }
 
     std::string line;
-    SATInstance* satInstance = nullptr;
+	Solver *solver = nullptr;
 
     while (std::getline(file, line)) {
         std::istringstream iss(line);
@@ -27,11 +27,11 @@ SATInstance* DimacsParser::parseCNFFile(const std::string& filename) {
             }
             int numVars = std::stoi(tokens[2]);
             int numClauses = std::stoi(tokens[3]);
-            satInstance = new SATInstance(numVars, numClauses);
+			solver = new Solver(numVars, numClauses);
             continue;
         }
 
-        if (!satInstance) {
+        if (!solver) {
             throw std::runtime_error("Error: DIMACS file does not have a problem line");
         }
 
@@ -41,10 +41,12 @@ SATInstance* DimacsParser::parseCNFFile(const std::string& filename) {
             if (literal == 0) break;
             clause.push_back(literal);
         }
+		Clause c;
+		c.literals = clause;
 
-        satInstance->addClause(clause);
+        solver->add_clause(c);
     }
 
     file.close();
-    return satInstance;
+    return solver;
 }
