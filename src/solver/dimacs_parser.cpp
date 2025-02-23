@@ -27,7 +27,7 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
             }
             int numVars = std::stoi(tokens[2]);
             int numClauses = std::stoi(tokens[3]);
-			solver = new Solver(numVars, numClauses);
+			solver = new Solver(numVars, numClauses); // TODO: what does this allocate in memory?
             continue;
         }
 
@@ -35,16 +35,16 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
             throw std::runtime_error("Error: DIMACS file does not have a problem line");
         }
 
-        std::vector<int> clause;
+        std::vector<int> clause_literals;
         for (size_t i = 0; i < tokens.size(); ++i) {
             int literal = std::stoi(tokens[i]);
             if (literal == 0) break;
-            clause.push_back(literal);
+            clause_literals.push_back(literal);
         }
-		Clause c;
-		c.literals = clause;
+		auto c = std::make_unique<Clause>();
+		c->literals = clause_literals;
 
-        solver->add_clause(c);
+        solver->add_clause(std::move(c));
     }
 
     file.close();

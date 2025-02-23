@@ -4,6 +4,7 @@
 #include "solver.h"
 #include <string>
 #include <vector>
+#include <memory>
 
 class DimacsParser {
 public:
