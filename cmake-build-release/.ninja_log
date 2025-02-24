@@ -1,0 +1,13 @@
+# ninja log v6
+2	109	1740421377791113750	build.ninja	5f8a021922948a8e
+2316	2602	1740421337835833491	bin/sat_solver	958a100ed2cae880
+8	1634	1740421335527707551	CMakeFiles/sat_solver.dir/src/solver/dimacs_parser.cpp.o	d8424f8b966ad53f
+9	1157	1740421335528213202	CMakeFiles/sat_solver.dir/src/solver/timer.cpp.o	f278fc175ce95f64
+8	1571	1740421335527281752	CMakeFiles/sat_solver.dir/src/main.cpp.o	7dba0afaebf7538c
+9	2316	1740421335527971667	CMakeFiles/sat_solver.dir/src/solver/solver.cpp.o	d2833c18e3a38d2c
+2	105	1740421377791113750	build.ninja	5f8a021922948a8e
+8	1024	1740421377811612583	CMakeFiles/sat_solver.dir/src/solver/timer.cpp.o	cfcc21c9365f1653
+7	1478	1740421377810648735	CMakeFiles/sat_solver.dir/src/main.cpp.o	b1d232644a061c02
+8	1587	1740421377811029404	CMakeFiles/sat_solver.dir/src/solver/dimacs_parser.cpp.o	290d5ff788ebacb7
+8	2039	1740421377811260904	CMakeFiles/sat_solver.dir/src/solver/solver.cpp.o	5928de7b1e00f70a
+2039	2124	1740421379842676117	bin/sat_solver	958a100ed2cae880

@@ -27,7 +27,7 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
             }
             int numVars = std::stoi(tokens[2]);
             int numClauses = std::stoi(tokens[3]);
-			solver = new Solver(numVars, numClauses); // TODO: what does this allocate in memory?
+			solver = new Solver(numVars, numClauses);
             continue;
         }
 
@@ -43,9 +43,13 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
         }
 		auto c = std::make_unique<Clause>();
 		c->literals = clause_literals;
+        c->index = solver->clauses.size();
 
-        solver->add_clause(std::move(c));
+        if (!solver->add_clause(std::move(c))) {
+            return nullptr;
+        }
     }
+    solver->copy_clauses();
 
     file.close();
     return solver;
