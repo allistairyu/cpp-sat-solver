@@ -6,3 +6,4 @@ sat_solver
 cmake-build-debug/
 cmake-build-release/
 logs/
+.idea
