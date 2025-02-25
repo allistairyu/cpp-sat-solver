@@ -8,6 +8,7 @@
 #include <iostream>
 #include <functional>
 #include <memory>
+#include <bitset>
 
 enum sbool : uint8_t {
 	FALSE,
@@ -17,31 +18,40 @@ enum sbool : uint8_t {
 
 struct Watcher {
 	size_t clause_index; // clause being watched
-	int other_literal;
+	int literal;
+	std::shared_ptr<Watcher> other;
 
 	size_t watches_index; // index in watches[lit] vector
 
-	Watcher(const size_t index, const int literal, const size_t windex) : clause_index(index), other_literal(literal), watches_index(windex) {}
+	Watcher(const size_t index, const size_t windex) : clause_index(index), watches_index(windex) {}
 };
 
-typedef struct { // TODO: make this just a typedef without struct?
+struct Clause {
 	std::vector<int> literals;
-	int index; // necessary?
+	int index;
 	std::vector<std::shared_ptr<Watcher>> watchers;
-} Clause;
+	Clause() : index(-1) {}
+};
+
+enum DecisionType : uint8_t {
+	INITIAL, // have tried one assignment
+	FLIPPED, // have tried both assignments
+	PROPAGATED // result of propagation
+};
 
 struct Decision {
-	int literal;
+	int literal = 0;
 	int decision_level = 0;
-	bool branch = false; // true if tried both
+	DecisionType branch = INITIAL;
 };
 
 
 class Solver {
 public:
 	Solver(int, int);
+	~Solver();
 
-	void add_variable(int);
+	void add_variable(const int);
 	bool add_clause(std::unique_ptr<Clause>);
 	bool solve();
 	bool unit_propagation();
@@ -54,7 +64,8 @@ public:
 	int search_heuristic();
 	bool verify_solution();
 	void delete_watch(int, Watcher&);
-	void debug_print_state();
+	void debug_print_state(int);
+	void log_decision_path(const std::string &filename);
 
 	void copy_clauses();
 
@@ -63,15 +74,16 @@ public:
 
 	int num_vars;
 	int num_clauses;
-	int head_index;
-	int depth;
+	int head_index = 0;
+	int depth = 0;
+	int iteration = 0;
 
-	// std::vector<bool> satisfied_clauses;
+	std::bitset<10000> values; // TODO: eventually map everything to bitset of size num_vars
+	std::bitset<10000> assigned;
 
 	// variables
-	std::unordered_set<int> variables; // TODO: make this a vector
-
-	std::unordered_set<int> removed_clauses;
+	std::unordered_set<int> unique_variables; // TODO: make this a vector
+	std::vector<int> variables;
 
 	// clauses
 	std::vector<std::unique_ptr<Clause>> clauses;
@@ -79,13 +91,10 @@ public:
 	std::vector<Clause> original_clauses;
 
     // watches: literal -> clauses
-	std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches;
+	std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
 
 	// trail: stack of assignments
 	std::vector<Decision> trail;
-
-	// assignments
-	std::unordered_map<int, bool> assignments;
 };
 
 #endif

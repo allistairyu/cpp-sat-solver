@@ -9,7 +9,8 @@
 
 struct Result {
 	bool sat;
-	std::unordered_map<int, bool> assignments;
+	std::vector<int> variables;
+	std::bitset<10000> values;
 };
 
 int main(int argc, char* argv[]) {
@@ -26,21 +27,23 @@ int main(int argc, char* argv[]) {
 	Result r;
 
     try {
-        Solver* solver = DimacsParser::parseCNFFile(filename);
+        std::unique_ptr<Solver> solver = DimacsParser::parseCNFFile(filename);
     	if (!solver) {
     		watch.stop();
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"UNSAT\"}\n";
 			return 0;
     	}
-        solver->print_instance();
+        // solver->print_instance();
 		r.sat = solver->solve();
-		r.assignments = solver->assignments;
+    	watch.stop();
+    	r.values = solver->values;
+    	r.variables = solver->variables;
     	if (r.sat && !solver->verify_solution()) {
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";
     		bool first = true;
-    		for (auto &[variable, value] : r.assignments) {
+    		for (const int& var : solver->variables) {
     			if (!first) std::cout << " ";
-    			std::cout << variable << " " << (value ? "true" : "false");
+    			std::cout << var << " " << (solver->values[var] ? "true" : "false");
     			first = false;
     		}
     		std::cout << "\"}\n";
@@ -49,19 +52,17 @@ int main(int argc, char* argv[]) {
     	} else if (r.sat) {
     		std::cout << "Solution verified" << std::endl;
     	}
-        delete solver;
     } catch (const std::exception& e) {
         std::cerr << "Error: " << e.what() << "\n";
         return 1;
     }
-	watch.stop();
 
 	if (r.sat) {
 		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";
 		bool first = true;
-		for (auto &[variable, value] : r.assignments) {
+		for (const int& var : r.variables) {
 			if (!first) std::cout << " ";
-			std::cout << variable << " " << (value ? "true" : "false");
+			std::cout << var << " " << (r.values[var] ? "true" : "false");
 			first = false;
 		}
 		std::cout << "\"}\n";

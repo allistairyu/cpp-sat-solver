@@ -8,7 +8,7 @@
 
 class DimacsParser {
 public:
-    static Solver* parseCNFFile(const std::string& filename);
+    static std::unique_ptr<Solver> parseCNFFile(const std::string& filename);
 };
 
 #endif

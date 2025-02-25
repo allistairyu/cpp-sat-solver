@@ -15,6 +15,6 @@ if [ ! -f build/bin/sat_solver ]; then
     exit 1
 fi
 	
-input=$1
+#input=$1
 
 ./build/bin/sat_solver "$1"

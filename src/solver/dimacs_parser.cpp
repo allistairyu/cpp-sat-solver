@@ -3,14 +3,14 @@
 #include <sstream>
 #include <iostream>
 
-Solver* DimacsParser::parseCNFFile(const std::string& filename) {
+std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) {
     std::ifstream file(filename);
     if (!file.is_open()) {
         throw std::runtime_error("Error: Cannot open DIMACS file: " + filename);
     }
 
     std::string line;
-	Solver *solver = nullptr;
+	std::unique_ptr<Solver> solver;
 
     while (std::getline(file, line)) {
         std::istringstream iss(line);
@@ -27,7 +27,7 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
             }
             int numVars = std::stoi(tokens[2]);
             int numClauses = std::stoi(tokens[3]);
-			solver = new Solver(numVars, numClauses);
+			solver = std::make_unique<Solver>(numVars, numClauses);
             continue;
         }
 
@@ -36,9 +36,13 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
         }
 
         std::vector<int> clause_literals;
+        std::unordered_set<int> seen;
         for (size_t i = 0; i < tokens.size(); ++i) {
             int literal = std::stoi(tokens[i]);
             if (literal == 0) break;
+            if (!seen.insert(literal).second) {
+                continue;
+            }
             clause_literals.push_back(literal);
         }
 		auto c = std::make_unique<Clause>();
@@ -49,7 +53,6 @@ Solver* DimacsParser::parseCNFFile(const std::string& filename) {
             return nullptr;
         }
     }
-    solver->copy_clauses();
 
     file.close();
     return solver;
