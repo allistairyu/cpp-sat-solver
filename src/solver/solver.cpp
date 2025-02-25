@@ -302,7 +302,6 @@ void Solver::debug_print_state(int iteration) {
 	std::cout << "========================" << iteration << std::endl;
     std::cout << "Current Solver State:\n";
 
-    // Print assignments:
     std::cout << "\nAssignments:\n";
     for (const auto &var : variables) {
     	if (assigned[var]) {
@@ -310,7 +309,6 @@ void Solver::debug_print_state(int iteration) {
     	}
     }
 
-    // Print trail:
     std::cout << "\nTrail (Decision Order):\n";
     for (size_t i = 0; i < trail.size(); i++) {
         std::cout << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
@@ -321,8 +319,6 @@ void Solver::debug_print_state(int iteration) {
 
     }
 
-    // Build a mapping from clause index to watchers info.
-    // Each entry will be a vector of pairs: (watched literal, blocker literal)
     std::unordered_map<size_t, std::vector<std::pair<int, int>>> clause_watchers;
     for (const auto &entry : watches) {
         int lit = entry.first;
@@ -331,7 +327,6 @@ void Solver::debug_print_state(int iteration) {
         }
     }
 
-    // Print clauses with their literals, assignments, and watched info:
     std::cout << "\nClauses:\n";
     for (size_t i = 0; i < clauses.size(); i++) {
         const Clause* cl = clauses[i].get();
@@ -346,13 +341,10 @@ void Solver::debug_print_state(int iteration) {
                 std::cout << " ∨ ";
         }
         std::cout << ") ";
-        // Print watchers for this clause if any.
         auto it = clause_watchers.find(i);
         if (it != clause_watchers.end()) {
             std::cout << "Watched by: ";
             for (const auto &wp : it->second) {
-                // wp.first is the literal key under which the watcher is stored,
-                // wp.second is the 'other' watched literal (blocker).
                 std::cout << "[lit " << wp.first << " (blocker " << wp.second << ")] ";
             }
         }
@@ -366,7 +358,7 @@ void Solver::debug_print_state(int iteration) {
 
 void Solver::log_decision_path(const std::string &filename) {
 #ifdef DEBUG_MODE
-    std::ofstream log_file(filename, std::ios::app); // Append mode
+    std::ofstream log_file(filename, std::ios::app);
     if (!log_file) {
         std::cerr << "Error: Could not open log file." << std::endl;
         return;
@@ -374,7 +366,6 @@ void Solver::log_decision_path(const std::string &filename) {
 
     log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
 
-    // Print assignments:
     log_file << "\nAssignments:\n";
     for (const auto &var : variables) {
         if (assigned[var]) {
@@ -382,7 +373,6 @@ void Solver::log_decision_path(const std::string &filename) {
         }
     }
 
-    // Print decision trail:
     log_file << "\nTrail (Decision Path):\n";
     for (size_t i = 0; i < trail.size(); i++) {
         log_file << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
@@ -394,7 +384,6 @@ void Solver::log_decision_path(const std::string &filename) {
         log_file << "\n";
     }
 
-    // Print watched literals and clauses:
     std::unordered_map<size_t, std::vector<std::pair<int, int>>> clause_watchers;
     for (const auto &entry : watches) {
         int lit = entry.first;
@@ -418,7 +407,6 @@ void Solver::log_decision_path(const std::string &filename) {
         }
         log_file << ") ";
 
-        // Print watchers for this clause if any.
         auto it = clause_watchers.find(i);
         if (it != clause_watchers.end()) {
             log_file << "Watched by: ";
