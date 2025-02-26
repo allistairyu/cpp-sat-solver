@@ -19,7 +19,8 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::string filename = argv[1];
+    std::string path = argv[1];
+	std::string filename = path.substr(path.find_last_of("/\\") + 1);
 
     Timer watch;
     watch.start();
@@ -27,7 +28,7 @@ int main(int argc, char* argv[]) {
 	Result r;
 
     try {
-        std::unique_ptr<Solver> solver = DimacsParser::parseCNFFile(filename);
+        std::unique_ptr<Solver> solver = DimacsParser::parseCNFFile(path);
     	if (!solver) {
     		watch.stop();
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"UNSAT\"}\n";
