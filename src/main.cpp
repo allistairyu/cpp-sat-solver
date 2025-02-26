@@ -10,7 +10,7 @@
 struct Result {
 	bool sat;
 	std::vector<int> variables;
-	std::bitset<10000> values;
+	std::bitset<20000> values;
 };
 
 int main(int argc, char* argv[]) {

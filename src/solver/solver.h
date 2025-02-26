@@ -9,12 +9,7 @@
 #include <functional>
 #include <memory>
 #include <bitset>
-
-enum sbool : uint8_t {
-	FALSE,
-	TRUE,
-	UNASSIGNED,
-};
+#include <cassert>
 
 struct Watcher {
 	size_t clause_index; // clause being watched
@@ -24,6 +19,18 @@ struct Watcher {
 	size_t watches_index; // index in watches[lit] vector
 
 	Watcher(const size_t index, const size_t windex) : clause_index(index), watches_index(windex) {}
+};
+
+struct WatchMap {
+	WatchMap(int size) : watches(size) {}
+	std::vector<std::vector<std::shared_ptr<Watcher>>> watches;
+
+	std::vector<std::shared_ptr<Watcher>>& operator[](int literal) {
+		assert(literal != 0);
+		int index = (literal > 0) ? literal * 2 - 1 : literal * -2;
+		assert(index >= 0 && index < watches.size());
+		return watches[index];
+	}
 };
 
 struct Clause {
@@ -58,9 +65,8 @@ public:
 	bool pure_literal_elimination();
 	void search();
 	bool backtrack();
-	sbool clause_satisfied(const Clause&);
-	sbool get_assignment(int);
-	sbool get_value(int);
+	bool clause_satisfied(const Clause&);
+	bool get_value(int);
 	int search_heuristic();
 	bool verify_solution();
 	void delete_watch(int, Watcher&);
@@ -78,11 +84,13 @@ public:
 	int depth = 0;
 	int iteration = 0;
 
-	std::bitset<10000> values; // TODO: eventually map everything to bitset of size num_vars
-	std::bitset<10000> assigned;
+	std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
+	std::bitset<20000> assigned;
+	// std::vector<char> values;
+	// std::vector<char> assigned;
 
 	// variables
-	std::unordered_set<int> unique_variables; // TODO: make this a vector
+	std::unordered_set<int> unique_variables;
 	std::vector<int> variables;
 
 	// clauses
@@ -91,7 +99,8 @@ public:
 	std::vector<Clause> original_clauses;
 
     // watches: literal -> clauses
-	std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
+	// std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
+	WatchMap watches;
 
 	// trail: stack of assignments
 	std::vector<Decision> trail;

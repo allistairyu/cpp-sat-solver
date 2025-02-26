@@ -2,7 +2,10 @@
 #include <cassert>
 #include <fstream>
 
-Solver::Solver(const int vars, const int clauses) : num_vars(vars), num_clauses(clauses), head_index(0), depth(0) {
+Solver::Solver(const int vars, const int clauses) :
+	num_vars(vars), num_clauses(clauses),
+	head_index(0), depth(0), watches(5 * vars)
+{
 	unique_variables.clear();
 }
 
@@ -32,7 +35,7 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 		d.literal = literal;
 		d.branch = PROPAGATED;
 		trail.push_back(d);
-		log_decision_path("solver_log.txt");
+		// log_decision_path("solver_log.txt");
 	} else {
 
 		clauses.push_back(std::move(c));
@@ -63,7 +66,7 @@ bool Solver::solve() {
 	copy_clauses();
 	while (true) {
 		iteration++;
-		debug_print_state(iteration);
+		// debug_print_state(iteration);
 		// unit_propagation();
 		if (unit_propagation()) {
 			// conflict; need to backtrack
@@ -77,9 +80,9 @@ bool Solver::solve() {
 			int num_sat = 0;
 			for (int i = 0; i < clauses.size(); i++) {
 				const auto& clause = clauses.at(i);
-				const sbool sat = clause_satisfied(*clause);
-				assert(sat != FALSE);
-				if (clause_satisfied(*clause) == TRUE) {
+				const bool sat = clause_satisfied(*clause);
+				// assert(sat != FALSE);
+				if (sat) {
 					num_sat++;
 				} else {
 					break;
@@ -97,7 +100,7 @@ bool Solver::solve() {
 			d.decision_level = depth;
 			trail.push_back(d);
 			depth++;
-			log_decision_path("solver_log.txt");
+			// log_decision_path("solver_log.txt");
 		}
 	}
 }
@@ -107,7 +110,7 @@ bool Solver::backtrack() {
 	while (!trail.empty()) {
 		Decision& d = trail.back();
 		// head_index--;
-		if (!d.branch) {
+		if (d.branch == INITIAL) {
 			// flip decision
 			d.branch = FLIPPED;
 			d.literal = -d.literal;
@@ -120,7 +123,7 @@ bool Solver::backtrack() {
 			depth--;
 		}
 	}
-	log_decision_path("solver_log.txt");
+	// log_decision_path("solver_log.txt");
 
 	head_index = trail.size() - 1;
 	return !trail.empty();
@@ -135,31 +138,16 @@ int Solver::search_heuristic() {
 	return 0; // no more unassigned variables
 }
 
-sbool Solver::clause_satisfied(const Clause &c) {
-	bool unsat = true;
-
-	if (sbool val1 = get_value(c.watchers[0]->other->literal); val1 == TRUE) {
-		return TRUE;
-	} else if (sbool val2 = get_value(c.watchers[1]->other->literal); val2 == TRUE) {
-		return TRUE;
-	} else {
-		for (const int lit : c.literals) {
-			if (const sbool val = get_value(lit); val == TRUE) {
-				return TRUE;
-			} else if (val == UNASSIGNED) {
-				unsat = false;
-			}
-		}
-		return unsat ? FALSE : UNASSIGNED;
-	}
+bool Solver::clause_satisfied(const Clause &c) {
+	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
 }
 
-sbool Solver::get_value(const int literal) {
+bool Solver::get_value(const int literal) {
 	const int var = literal < 0 ? -literal : literal;
 	if (assigned[var]) {
-		return values[var] == (literal > 0) ? TRUE : FALSE;
+		return values[var] == (literal > 0);
 	}
-	return UNASSIGNED;
+	return false;
 }
 
 // processes new decisions
@@ -169,11 +157,10 @@ bool Solver::unit_propagation() {
 		const Decision d = trail[head_index++];
 		const int literal = d.literal;
 
-		std::vector<std::shared_ptr<Watcher>>& literal_watches = watches[-literal];
 		size_t i = 0;
-		while (i < literal_watches.size()) {
-			Watcher& w = *literal_watches[i];
-			if (get_value(w.other->literal) == TRUE) {
+		while (i < watches[-literal].size()) {
+			Watcher& w = *watches[-literal][i];
+			if (get_value(w.other->literal)) {
 				i++;
 				continue; // clause already satisfied--don't need to do anything
 			}
@@ -185,15 +172,16 @@ bool Solver::unit_propagation() {
 			const auto& clause = clauses[w.clause_index];
 
 			for (int j = 0; j < clause->literals.size(); j++) {
-				if (get_value(clause->literals[j]) != FALSE && clause->literals[j] != w.other->literal && clause->literals[j] != -literal) {
+				const bool val = get_value(clause->literals[j]);
+				if ((!assigned[abs(clause->literals[j])] || val) && clause->literals[j] != w.other->literal && clause->literals[j] != -literal) {
 					reassigned = true;
-					auto w_ptr = literal_watches[i];
+					auto w_ptr = watches[-literal][i];
 					delete_watch(-literal, *w_ptr);
 
 					w_ptr->watches_index = watches[clause->literals[j]].size();
 					w_ptr->literal = clause->literals[j];
 					watches[clause->literals[j]].push_back(w_ptr);
-					break; // TODO: just continue
+					break;
 				}
 			}
 			if (reassigned) {
@@ -202,7 +190,7 @@ bool Solver::unit_propagation() {
 			}
 
 			// no more literals to watch: unit clause
-			if (get_value(w.other->literal) == FALSE) {
+			if (assigned[abs(w.other->literal)] && !get_value(w.other->literal)) {
 				// TODO: anything here?
 				return true;
 			}
@@ -217,7 +205,7 @@ bool Solver::unit_propagation() {
 			assigned[abs(w.other->literal)] = true;
 			values[abs(w.other->literal)] = w.other->literal > 0;
 			i++;
-			log_decision_path("solver_log.txt");
+			// log_decision_path("solver_log.txt");
 		}
 	}
 	return false;
@@ -255,7 +243,7 @@ bool Solver::verify_solution() {
 	for (const auto&[literals, index, watchers] : original_clauses) {
 		bool sat = false;
 		for (const int& literal : literals) {
-			if (get_value(literal) == TRUE) {
+			if (get_value(literal)) {
 				sat = true;
 				break;
 			}
@@ -268,24 +256,24 @@ bool Solver::verify_solution() {
 }
 
 void Solver::delete_watch(const int literal, Watcher &w) {
-	std::vector<std::shared_ptr<Watcher>>& watch_list = watches[literal];
+	// std::vector<std::shared_ptr<Watcher>>& watch_list = watches[literal];
 
-	if (watch_list.empty()) return;
+	if (watches[literal].empty()) return;
 
-	size_t last_index = watch_list.size() - 1;
-	if (w.watches_index >= watch_list.size()) {
+	size_t last_index = watches[literal].size() - 1;
+	if (w.watches_index >= watches[literal].size()) {
 		std::cerr << "Error: w.watches_index out of bounds before deletion: "
-				  << w.watches_index << " >= " << watch_list.size() << std::endl;
+				  << w.watches_index << " >= " << watches[literal].size() << std::endl;
 		return;
 	}
 
 	if (w.watches_index != last_index) {
-		std::swap(watch_list[w.watches_index], watch_list[last_index]);
-		assert(w.watches_index < watch_list.size());
-		watch_list[w.watches_index]->watches_index = w.watches_index;
+		std::swap(watches[literal][w.watches_index], watches[literal][last_index]);
+		assert(w.watches_index < watches[literal].size());
+		watches[literal][w.watches_index]->watches_index = w.watches_index;
 	}
 
-	watch_list.pop_back();
+	watches[literal].pop_back();
 }
 
 void Solver::print_trail() const {
@@ -319,14 +307,6 @@ void Solver::debug_print_state(int iteration) {
 
     }
 
-    std::unordered_map<size_t, std::vector<std::pair<int, int>>> clause_watchers;
-    for (const auto &entry : watches) {
-        int lit = entry.first;
-        for (const auto &watcher_ptr : entry.second) {
-            clause_watchers[watcher_ptr->clause_index].push_back({lit, watcher_ptr->other->literal});
-        }
-    }
-
     std::cout << "\nClauses:\n";
     for (size_t i = 0; i < clauses.size(); i++) {
         const Clause* cl = clauses[i].get();
@@ -334,22 +314,15 @@ void Solver::debug_print_state(int iteration) {
         for (size_t j = 0; j < cl->literals.size(); j++) {
             int lit = cl->literals[j];
             int var = abs(lit);
-            sbool val = get_value(var);
-            char assignChar = (val == TRUE) ? 'T' : (val == FALSE ? 'F' : 'U');
+            bool val = get_value(var);
+            char assignChar = val ? 'T' : 'F';
             std::cout << lit << "[" << assignChar << "]";
             if (j < cl->literals.size() - 1)
                 std::cout << " ∨ ";
         }
         std::cout << ") ";
-        auto it = clause_watchers.find(i);
-        if (it != clause_watchers.end()) {
-            std::cout << "Watched by: ";
-            for (const auto &wp : it->second) {
-                std::cout << "[lit " << wp.first << " (blocker " << wp.second << ")] ";
-            }
-        }
-    	sbool sat = clause_satisfied(*cl);
-    	std::cout << (sat == TRUE ? "SAT" : (sat == FALSE ? "UNSAT" : "UNASSIGNED"));
+    	bool sat = clause_satisfied(*cl);
+    	std::cout << (sat ? "SAT" : "UNSAT");
         std::cout << "\n";
     }
 	std::cout << "========================" << iteration << std::endl;
@@ -384,14 +357,6 @@ void Solver::log_decision_path(const std::string &filename) {
         log_file << "\n";
     }
 
-    std::unordered_map<size_t, std::vector<std::pair<int, int>>> clause_watchers;
-    for (const auto &entry : watches) {
-        int lit = entry.first;
-        for (const auto &watcher_ptr : entry.second) {
-            clause_watchers[watcher_ptr->clause_index].push_back({lit, watcher_ptr->other->literal});
-        }
-    }
-
     log_file << "\nClauses and Watched Literals:\n";
     for (size_t i = 0; i < clauses.size(); i++) {
         const Clause* cl = clauses[i].get();
@@ -399,23 +364,16 @@ void Solver::log_decision_path(const std::string &filename) {
         for (size_t j = 0; j < cl->literals.size(); j++) {
             int lit = cl->literals[j];
             int var = abs(lit);
-            sbool val = get_value(var);
-            char assignChar = (val == TRUE) ? 'T' : (val == FALSE ? 'F' : 'U');
+            bool val = get_value(var);
+            char assignChar = val ? 'T' : 'F';
             log_file << lit << "[" << assignChar << "]";
             if (j < cl->literals.size() - 1)
                 log_file << " ∨ ";
         }
         log_file << ") ";
 
-        auto it = clause_watchers.find(i);
-        if (it != clause_watchers.end()) {
-            log_file << "Watched by: ";
-            for (const auto &wp : it->second) {
-                log_file << "[lit " << wp.first << " (blocker " << wp.second << ")] ";
-            }
-        }
-        sbool sat = clause_satisfied(*cl);
-        log_file << (sat == TRUE ? "SAT" : (sat == FALSE ? "UNSAT" : "UNASSIGNED"));
+        bool sat = clause_satisfied(*cl);
+        log_file << (sat? "SAT" : "UNSAT");
         log_file << "\n";
     }
 
@@ -426,7 +384,6 @@ void Solver::log_decision_path(const std::string &filename) {
 
 
 Solver::~Solver() {
-	watches.clear();
 	for (const auto& clause : clauses) {
 		clause->watchers.clear();
 	}
