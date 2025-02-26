@@ -10,7 +10,7 @@
 struct Result {
 	bool sat;
 	std::vector<int> variables;
-	std::bitset<20000> values;
+	std::unordered_map<int, bool> values;
 };
 
 int main(int argc, char* argv[]) {
@@ -37,7 +37,7 @@ int main(int argc, char* argv[]) {
         // solver->print_instance();
 		r.sat = solver->solve();
     	watch.stop();
-    	r.values = solver->values;
+    	r.values = solver->final_assignments;
     	r.variables = solver->variables;
     	if (r.sat && !solver->verify_solution()) {
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";

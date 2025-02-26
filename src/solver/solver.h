@@ -58,7 +58,7 @@ public:
 	Solver(int, int);
 	~Solver();
 
-	void add_variable(const int);
+	int add_variable(const int);
 	bool add_clause(std::unique_ptr<Clause>);
 	bool solve();
 	bool unit_propagation();
@@ -73,6 +73,7 @@ public:
 	void debug_print_state(int);
 	void log_decision_path(const std::string &filename);
 
+	void remap_assignments();
 	void copy_clauses();
 
 	void print_instance() const;
@@ -84,13 +85,17 @@ public:
 	int depth = 0;
 	int iteration = 0;
 
-	std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
-	std::bitset<20000> assigned;
-	// std::vector<char> values;
-	// std::vector<char> assigned;
+	// std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
+	// std::bitset<20000> assigned;
+	std::vector<char> values;
+	std::vector<char> assigned;
+
+	std::unordered_map<int, bool> final_assignments;
 
 	// variables
-	std::unordered_set<int> unique_variables;
+	// std::unordered_set<int> unique_variables;
+	std::unordered_map<int, int> unique_variables;
+	std::vector<int> unique_variables_reverse;
 	std::vector<int> variables;
 
 	// clauses

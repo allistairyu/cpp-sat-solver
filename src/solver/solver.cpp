@@ -4,17 +4,22 @@
 
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
-	head_index(0), depth(0), watches(5 * vars)
+	head_index(0), depth(0), watches(2 * (vars + 1)),
+	assigned(vars + 1), values(vars + 1), unique_variables_reverse(vars + 1)
 {
 	unique_variables.clear();
 }
 
 // remove duplicate literals from clause and add variables
-void Solver::add_variable(int literal) {
+int Solver::add_variable(int literal) {
 	if (unique_variables.find(abs(literal)) == unique_variables.end()) {
-		unique_variables.insert(abs(literal));
-		variables.push_back(abs(literal));
+		int new_var = variables.size() + 1;
+		unique_variables[abs(literal)] = new_var;
+		unique_variables_reverse[new_var] = abs(literal);
+		variables.push_back(new_var);
+		return new_var;
 	}
+	return unique_variables[abs(literal)];
 }
 
 // add clause
@@ -41,13 +46,14 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 		clauses.push_back(std::move(c));
 
 		auto&[literals, index, ws] = *clauses.back();
+		std::vector<int> reassigned_literals;
 		for (const int lit : literals) {
 			// std::cout << lit << std::endl;
-			add_variable(lit);
+			reassigned_literals.push_back(add_variable(lit));
 		}
-
-		const int lit1 = literals[0];
-		const int lit2 = literals[1];
+		clauses.back()->literals = reassigned_literals;
+		const int lit1 = reassigned_literals[0];
+		const int lit2 = reassigned_literals[1];
 		const auto w1 = std::make_shared<Watcher>(clauses.size() - 1, watches[lit1].size()); // TODO: just make these weak...
 		const auto w2 = std::make_shared<Watcher>(clauses.size() - 1, watches[lit2].size());
 		w1->other = w2;
@@ -63,6 +69,7 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 }
 
 bool Solver::solve() {
+
 	copy_clauses();
 	while (true) {
 		iteration++;
@@ -72,6 +79,7 @@ bool Solver::solve() {
 			// conflict; need to backtrack
 			// std::cout << "CONFLICT DETECTED\n" << std::endl;
 			if (!backtrack()) {
+				remap_assignments();
 				return false;
 			}
 		} else {
@@ -89,6 +97,7 @@ bool Solver::solve() {
 				}
 			}
 			if (num_sat == clauses.size()) {
+				remap_assignments();
 				return true;
 			}
 			const int lit = search_heuristic();
@@ -209,6 +218,12 @@ bool Solver::unit_propagation() {
 		}
 	}
 	return false;
+}
+
+void Solver::remap_assignments() {
+	for (int var : variables) {
+		final_assignments[unique_variables_reverse[var]] = values[var];
+	}
 }
 
 // return true if pure literal found and removed
