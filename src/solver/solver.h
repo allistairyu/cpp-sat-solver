@@ -74,7 +74,6 @@ public:
 	void log_decision_path(const std::string &filename);
 
 	void remap_assignments();
-	void copy_clauses();
 
 	void print_instance() const;
 	void print_trail() const;
@@ -85,8 +84,6 @@ public:
 	int depth = 0;
 	int iteration = 0;
 
-	// std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
-	// std::bitset<20000> assigned;
 	std::vector<char> values;
 	std::vector<char> assigned;
 
@@ -101,10 +98,9 @@ public:
 	// clauses
 	std::vector<std::unique_ptr<Clause>> clauses;
 
-	std::vector<Clause> original_clauses;
+	std::vector<std::vector<int>> original_clauses;
 
     // watches: literal -> clauses
-	// std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
 	WatchMap watches;
 
 	// trail: stack of assignments
