@@ -6,9 +6,7 @@ Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
 	assigned(vars + 1), values(vars + 1), unique_variables_reverse(vars + 1)
-{
-	unique_variables.clear();
-}
+{}
 
 // remove duplicate literals from clause and add variables
 int Solver::add_variable(int literal) {
@@ -91,7 +89,6 @@ bool Solver::solve() {
 			for (int i = 0; i < clauses.size(); i++) {
 				const auto& clause = clauses.at(i);
 				const bool sat = clause_satisfied(*clause);
-				// assert(sat != FALSE);
 				if (sat) {
 					num_sat++;
 				} else {
@@ -185,6 +182,7 @@ bool Solver::unit_propagation() {
 			bool reassigned = false;
 			assert(w.clause_index < clauses.size() && "Clause index out of range"); // assert clause_index is valid
 			const auto& clause = clauses[w.clause_index];
+			assert(!clause_satisfied(*clause));
 
 			for (int j = 0; j < clause->literals.size(); j++) {
 				const bool val = get_value(clause->literals[j]);
