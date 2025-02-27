@@ -59,7 +59,7 @@ public:
 	~Solver();
 
 	int add_variable(const int);
-	bool add_clause(std::unique_ptr<Clause>);
+	bool add_clause(Clause&);
 	bool solve();
 	bool unit_propagation();
 	bool pure_literal_elimination();
@@ -96,7 +96,7 @@ public:
 	// std::vector<int> variables;
 
 	// clauses
-	std::vector<std::unique_ptr<Clause>> clauses;
+	std::vector<Clause>clauses;
 	std::vector<std::vector<int>> original_clauses;
 
     // watches: literal -> clauses

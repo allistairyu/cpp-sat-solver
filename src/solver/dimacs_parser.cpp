@@ -73,13 +73,18 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             clause_literals.push_back(new_literal);
         }
 
-		auto c = std::make_unique<Clause>();
-		c->literals = clause_literals;
-        c->index = solver->clauses.size();
+        Clause temp_clause;
+        temp_clause.literals = clause_literals;
         solver->original_clauses.push_back(original_literals);
-        if (!solver->add_clause(std::move(c))) {
+
+        if (!solver->add_clause(temp_clause)) {
             return nullptr;
         }
+
+        if (temp_clause.literals.size() > 1) {
+            solver->clauses.emplace_back(std::move(temp_clause));
+        }
+
     }
     solver->original_to_new_var = original_to_new_var;
     solver->new_to_original_var = new_to_original_var;

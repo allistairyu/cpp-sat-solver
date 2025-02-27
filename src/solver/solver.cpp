@@ -8,35 +8,13 @@ Solver::Solver(const int vars, const int clauses) :
 	assigned(vars + 1), values(vars + 1)
 {}
 
-// add to variables vector if unseen
-// create new variable if unseen
-// return translated literal
-// int Solver::add_variable(int literal) {
-// 	// if (unique_variables.find(abs(literal)) == unique_variables.end()) {
-// 	// 	unique_variables.insert(abs(literal));
-// 	// 	variables.push_back(abs(literal));
-// 	// }
-// 	const int var = abs(literal);
-// 	if (old_to_new_vars.find(var) == old_to_new_vars.end()) {
-// 		const int new_var = variables.size() + 1;
-// 		old_to_new_vars[var] = new_var;
-// 		new_to_old_vars[new_var] = var;
-// 		variables.push_back(var);
-//
-// 		const int new_lit = literal > 0 ? var : -var;
-// 		return new_lit;
-// 	}
-// 	const int new_var = old_to_new_vars[var];
-// 	return literal > 0 ? new_var : -new_var;
-// }
-
 // add clause
 // return false if conflicting assignment or empty clause
-bool Solver::add_clause(std::unique_ptr<Clause> c) {
-	if (c->literals.empty()) { // empty clause
+bool Solver::add_clause(Clause& c) {
+	if (c.literals.empty()) { // empty clause
 		return false;
-	} else if (c->literals.size() == 1) {
-		const int literal = c->literals.front();
+	} else if (c.literals.size() == 1) {
+		const int literal = c.literals.front();
 		if (assigned[abs(literal)]) {
 			if (values[abs(literal)] != literal > 0) {
 				return false;
@@ -50,8 +28,8 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 		trail.push_back(d);
 		// log_decision_path("solver_log.txt");
 	} else {
-		const int lit1 = c->literals[0];
-		const int lit2 = c->literals[1];
+		const int lit1 = c.literals[0];
+		const int lit2 = c.literals[1];
 		const auto w1 = std::make_shared<Watcher>(clauses.size(), watches[lit1].size()); // TODO: just make these weak...
 		const auto w2 = std::make_shared<Watcher>(clauses.size(), watches[lit2].size());
 		w1->other = w2;
@@ -60,8 +38,8 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 		w2->literal = lit2;
 		watches[lit1].push_back(w1);
 		watches[lit2].push_back(w2);
-		c->watchers.push_back(w1);
-		c->watchers.push_back(w2);
+		c.watchers.push_back(w1);
+		c.watchers.push_back(w2);
 		clauses.push_back(std::move(c));
 
 	}
@@ -84,8 +62,8 @@ bool Solver::solve() {
 			// check sat
 			int num_sat = 0;
 			for (int i = 0; i < clauses.size(); i++) {
-				const auto& clause = clauses.at(i);
-				const bool sat = clause_satisfied(*clause);
+				const auto& clause = clauses[i];
+				const bool sat = clause_satisfied(clause);
 				// assert(sat != FALSE);
 				if (sat) {
 					num_sat++;
@@ -185,16 +163,16 @@ bool Solver::unit_propagation() {
 			assert(w.clause_index < clauses.size() && "Clause index out of range"); // assert clause_index is valid
 			const auto& clause = clauses[w.clause_index];
 
-			for (int j = 0; j < clause->literals.size(); j++) {
-				const bool val = get_value(clause->literals[j]);
-				if ((!assigned[abs(clause->literals[j])] || val) && clause->literals[j] != w.other->literal && clause->literals[j] != -literal) {
+			for (int j = 0; j < clause.literals.size(); j++) {
+				const bool val = get_value(clause.literals[j]);
+				if ((!assigned[abs(clause.literals[j])] || val) && clause.literals[j] != w.other->literal && clause.literals[j] != -literal) {
 					reassigned = true;
 					auto w_ptr = watches[-literal][i];
 					delete_watch(-literal, *w_ptr);
 
-					w_ptr->watches_index = watches[clause->literals[j]].size();
-					w_ptr->literal = clause->literals[j];
-					watches[clause->literals[j]].push_back(w_ptr);
+					w_ptr->watches_index = watches[clause.literals[j]].size();
+					w_ptr->literal = clause.literals[j];
+					watches[clause.literals[j]].push_back(w_ptr);
 					break;
 				}
 			}
@@ -237,7 +215,7 @@ void Solver::search() {
 void Solver::print_instance() const {
     std::cout << "SAT Instance: " << num_vars << " variables, " << num_clauses << " clauses\n";
     for (const auto& clause : clauses) {
-        for (const int lit : clause->literals) {
+        for (const int lit : clause.literals) {
             std::cout << lit << " ";
         }
         std::cout << "0\n";
@@ -291,107 +269,107 @@ void Solver::print_trail() const {
 }
 
 // TODO: should be const
-void Solver::debug_print_state(int iteration) {
-#ifdef DEBUG_MODE
-	std::cout << "========================" << iteration << std::endl;
-    std::cout << "Current Solver State:\n";
-
-    std::cout << "\nAssignments:\n";
-    for (int var = 1; var <= num_vars; var++) {
-    	if (assigned[var]) {
-    		std::cout << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
-    	}
-    }
-
-    std::cout << "\nTrail (Decision Order):\n";
-    for (size_t i = 0; i < trail.size(); i++) {
-        std::cout << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
-    	if (trail[i].branch == FLIPPED) {
-    		std::cout << " (branch flipped)" << "\n";
-    	} else if (trail[i].branch == PROPAGATED)
-    	std::cout << " (propagated)" << "\n";
-
-    }
-
-    std::cout << "\nClauses:\n";
-    for (size_t i = 0; i < clauses.size(); i++) {
-        const Clause* cl = clauses[i].get();
-        std::cout << "Clause " << i << ": (";
-        for (size_t j = 0; j < cl->literals.size(); j++) {
-            int lit = cl->literals[j];
-            int var = abs(lit);
-            bool val = get_value(var);
-            char assignChar = val ? 'T' : 'F';
-            std::cout << lit << "[" << assignChar << "]";
-            if (j < cl->literals.size() - 1)
-                std::cout << " ∨ ";
-        }
-        std::cout << ") ";
-    	bool sat = clause_satisfied(*cl);
-    	std::cout << (sat ? "SAT" : "UNSAT");
-        std::cout << "\n";
-    }
-	std::cout << "========================" << iteration << std::endl;
-#endif
-}
-
-void Solver::log_decision_path(const std::string &filename) {
-#ifdef DEBUG_MODE
-    std::ofstream log_file(filename, std::ios::app);
-    if (!log_file) {
-        std::cerr << "Error: Could not open log file." << std::endl;
-        return;
-    }
-
-    log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
-
-    log_file << "\nAssignments:\n";
-    for (int var = 1; var <= num_vars; var++) {
-        if (assigned[var]) {
-            log_file << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
-        }
-    }
-
-    log_file << "\nTrail (Decision Path):\n";
-    for (size_t i = 0; i < trail.size(); i++) {
-        log_file << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
-        if (trail[i].branch == FLIPPED) {
-            log_file << " (branch flipped)";
-        } else if (trail[i].branch == PROPAGATED) {
-            log_file << " (propagated)";
-        }
-        log_file << "\n";
-    }
-
-    log_file << "\nClauses and Watched Literals:\n";
-    for (size_t i = 0; i < clauses.size(); i++) {
-        const Clause* cl = clauses[i].get();
-        log_file << "Clause " << i << ": (";
-        for (size_t j = 0; j < cl->literals.size(); j++) {
-            int lit = cl->literals[j];
-            int var = abs(lit);
-            bool val = get_value(var);
-            char assignChar = val ? 'T' : 'F';
-            log_file << lit << "[" << assignChar << "]";
-            if (j < cl->literals.size() - 1)
-                log_file << " ∨ ";
-        }
-        log_file << ") ";
-
-        bool sat = clause_satisfied(*cl);
-        log_file << (sat? "SAT" : "UNSAT");
-        log_file << "\n";
-    }
-
-    log_file << "=================================================" << iteration << "\n\n";
-    log_file.close();
-#endif
-}
+// void Solver::debug_print_state(int iteration) {
+// #ifdef DEBUG_MODE
+// 	std::cout << "========================" << iteration << std::endl;
+//     std::cout << "Current Solver State:\n";
+//
+//     std::cout << "\nAssignments:\n";
+//     for (int var = 1; var <= num_vars; var++) {
+//     	if (assigned[var]) {
+//     		std::cout << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
+//     	}
+//     }
+//
+//     std::cout << "\nTrail (Decision Order):\n";
+//     for (size_t i = 0; i < trail.size(); i++) {
+//         std::cout << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
+//     	if (trail[i].branch == FLIPPED) {
+//     		std::cout << " (branch flipped)" << "\n";
+//     	} else if (trail[i].branch == PROPAGATED)
+//     	std::cout << " (propagated)" << "\n";
+//
+//     }
+//
+//     std::cout << "\nClauses:\n";
+//     for (size_t i = 0; i < clauses.size(); i++) {
+//         const Clause* cl = clauses[i].get();
+//         std::cout << "Clause " << i << ": (";
+//         for (size_t j = 0; j < cl->literals.size(); j++) {
+//             int lit = cl->literals[j];
+//             int var = abs(lit);
+//             bool val = get_value(var);
+//             char assignChar = val ? 'T' : 'F';
+//             std::cout << lit << "[" << assignChar << "]";
+//             if (j < cl->literals.size() - 1)
+//                 std::cout << " ∨ ";
+//         }
+//         std::cout << ") ";
+//     	bool sat = clause_satisfied(*cl);
+//     	std::cout << (sat ? "SAT" : "UNSAT");
+//         std::cout << "\n";
+//     }
+// 	std::cout << "========================" << iteration << std::endl;
+// #endif
+// }
+//
+// void Solver::log_decision_path(const std::string &filename) {
+// #ifdef DEBUG_MODE
+//     std::ofstream log_file(filename, std::ios::app);
+//     if (!log_file) {
+//         std::cerr << "Error: Could not open log file." << std::endl;
+//         return;
+//     }
+//
+//     log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
+//
+//     log_file << "\nAssignments:\n";
+//     for (int var = 1; var <= num_vars; var++) {
+//         if (assigned[var]) {
+//             log_file << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
+//         }
+//     }
+//
+//     log_file << "\nTrail (Decision Path):\n";
+//     for (size_t i = 0; i < trail.size(); i++) {
+//         log_file << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
+//         if (trail[i].branch == FLIPPED) {
+//             log_file << " (branch flipped)";
+//         } else if (trail[i].branch == PROPAGATED) {
+//             log_file << " (propagated)";
+//         }
+//         log_file << "\n";
+//     }
+//
+//     log_file << "\nClauses and Watched Literals:\n";
+//     for (size_t i = 0; i < clauses.size(); i++) {
+//         const Clause* cl = clauses[i].get();
+//         log_file << "Clause " << i << ": (";
+//         for (size_t j = 0; j < cl->literals.size(); j++) {
+//             int lit = cl->literals[j];
+//             int var = abs(lit);
+//             bool val = get_value(var);
+//             char assignChar = val ? 'T' : 'F';
+//             log_file << lit << "[" << assignChar << "]";
+//             if (j < cl->literals.size() - 1)
+//                 log_file << " ∨ ";
+//         }
+//         log_file << ") ";
+//
+//         bool sat = clause_satisfied(*cl);
+//         log_file << (sat? "SAT" : "UNSAT");
+//         log_file << "\n";
+//     }
+//
+//     log_file << "=================================================" << iteration << "\n\n";
+//     log_file.close();
+// #endif
+// }
 
 
 Solver::~Solver() {
-	for (const auto& clause : clauses) {
-		clause->watchers.clear();
+	for (auto& clause : clauses) {
+		clause.watchers.clear();
 	}
 	clauses.clear();
 }
