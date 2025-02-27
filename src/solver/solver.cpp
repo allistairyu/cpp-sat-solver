@@ -4,18 +4,31 @@
 
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
-	head_index(0), depth(0), watches(5 * vars)
-{
-	unique_variables.clear();
-}
+	head_index(0), depth(0), watches(2 * (vars + 1)),
+	assigned(vars + 1), values(vars + 1)
+{}
 
-// remove duplicate literals from clause and add variables
-void Solver::add_variable(int literal) {
-	if (unique_variables.find(abs(literal)) == unique_variables.end()) {
-		unique_variables.insert(abs(literal));
-		variables.push_back(abs(literal));
-	}
-}
+// add to variables vector if unseen
+// create new variable if unseen
+// return translated literal
+// int Solver::add_variable(int literal) {
+// 	// if (unique_variables.find(abs(literal)) == unique_variables.end()) {
+// 	// 	unique_variables.insert(abs(literal));
+// 	// 	variables.push_back(abs(literal));
+// 	// }
+// 	const int var = abs(literal);
+// 	if (old_to_new_vars.find(var) == old_to_new_vars.end()) {
+// 		const int new_var = variables.size() + 1;
+// 		old_to_new_vars[var] = new_var;
+// 		new_to_old_vars[new_var] = var;
+// 		variables.push_back(var);
+//
+// 		const int new_lit = literal > 0 ? var : -var;
+// 		return new_lit;
+// 	}
+// 	const int new_var = old_to_new_vars[var];
+// 	return literal > 0 ? new_var : -new_var;
+// }
 
 // add clause
 // return false if conflicting assignment or empty clause
@@ -37,33 +50,25 @@ bool Solver::add_clause(std::unique_ptr<Clause> c) {
 		trail.push_back(d);
 		// log_decision_path("solver_log.txt");
 	} else {
-
-		clauses.push_back(std::move(c));
-
-		auto&[literals, index, ws] = *clauses.back();
-		for (const int lit : literals) {
-			// std::cout << lit << std::endl;
-			add_variable(lit);
-		}
-
-		const int lit1 = literals[0];
-		const int lit2 = literals[1];
-		const auto w1 = std::make_shared<Watcher>(clauses.size() - 1, watches[lit1].size()); // TODO: just make these weak...
-		const auto w2 = std::make_shared<Watcher>(clauses.size() - 1, watches[lit2].size());
+		const int lit1 = c->literals[0];
+		const int lit2 = c->literals[1];
+		const auto w1 = std::make_shared<Watcher>(clauses.size(), watches[lit1].size()); // TODO: just make these weak...
+		const auto w2 = std::make_shared<Watcher>(clauses.size(), watches[lit2].size());
 		w1->other = w2;
 		w2->other = w1;
 		w1->literal =  lit1;
 		w2->literal = lit2;
 		watches[lit1].push_back(w1);
 		watches[lit2].push_back(w2);
-		clauses.back()->watchers.push_back(w1);
-		clauses.back()->watchers.push_back(w2);
+		c->watchers.push_back(w1);
+		c->watchers.push_back(w2);
+		clauses.push_back(std::move(c));
+
 	}
 	return true;
 }
 
 bool Solver::solve() {
-	copy_clauses();
 	while (true) {
 		iteration++;
 		// debug_print_state(iteration);
@@ -130,7 +135,7 @@ bool Solver::backtrack() {
 }
 
 int Solver::search_heuristic() {
-	for (const int& var : variables) {
+	for (int var = 1; var <= num_vars; var++) {
 		if (!assigned[var]) {
 			return var;
 		}
@@ -140,6 +145,15 @@ int Solver::search_heuristic() {
 
 bool Solver::clause_satisfied(const Clause &c) {
 	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
+}
+
+std::unordered_map<int, char> Solver::get_final_assignments() {
+	std::unordered_map<int, char> final_assignments;
+	for (int var = 1; var <= num_vars; var++) {
+		int original_var = new_to_original_var[var];
+		final_assignments[original_var] = values[var];
+	}
+	return final_assignments;
 }
 
 bool Solver::get_value(const int literal) {
@@ -230,20 +244,12 @@ void Solver::print_instance() const {
     }
 }
 
-void Solver::copy_clauses() {
-	original_clauses.clear();
-	for (const auto& clausePtr : clauses) {
-		Clause new_clause;
-		new_clause.literals = clausePtr->literals;
-		original_clauses.push_back(std::move(new_clause));
-	}
-}
-
 bool Solver::verify_solution() {
-	for (const auto&[literals, index, watchers] : original_clauses) {
+	auto final_assignments = get_final_assignments();
+	for (const auto& literals : original_clauses) {
 		bool sat = false;
 		for (const int& literal : literals) {
-			if (get_value(literal)) {
+			if ((literal > 0) == final_assignments[literal]) {
 				sat = true;
 				break;
 			}
@@ -291,7 +297,7 @@ void Solver::debug_print_state(int iteration) {
     std::cout << "Current Solver State:\n";
 
     std::cout << "\nAssignments:\n";
-    for (const auto &var : variables) {
+    for (int var = 1; var <= num_vars; var++) {
     	if (assigned[var]) {
     		std::cout << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
     	}
@@ -340,7 +346,7 @@ void Solver::log_decision_path(const std::string &filename) {
     log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
 
     log_file << "\nAssignments:\n";
-    for (const auto &var : variables) {
+    for (int var = 1; var <= num_vars; var++) {
         if (assigned[var]) {
             log_file << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
         }

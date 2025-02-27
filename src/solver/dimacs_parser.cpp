@@ -11,6 +11,10 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
 
     std::string line;
 	std::unique_ptr<Solver> solver;
+    int cur_variable = 1;
+    std::unordered_map<int, int> original_to_new_var;
+    std::unordered_map<int, int> new_to_original_var;
+
 
     while (std::getline(file, line)) {
         std::istringstream iss(line);
@@ -35,24 +39,51 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             throw std::runtime_error("Error: DIMACS file does not have a problem line");
         }
 
+        // std::vector<int> clause_literals;
+        // std::unordered_set<int> seen;
+        // for (size_t i = 0; i < tokens.size(); ++i) {
+        //     int literal = std::stoi(tokens[i]);
+        //     if (literal == 0) break;
+        //     if (!seen.insert(literal).second) {
+        //         continue;
+        //     }
+        //     clause_literals.push_back(literal);
+        // }
+        std::vector<int> original_literals;
         std::vector<int> clause_literals;
-        std::unordered_set<int> seen;
-        for (size_t i = 0; i < tokens.size(); ++i) {
+        std::unordered_set<int> clause_seen;
+        for (size_t i = 0; i < tokens.size(); i++) {
             int literal = std::stoi(tokens[i]);
             if (literal == 0) break;
-            if (!seen.insert(literal).second) {
+            if (!clause_seen.insert(literal).second) {
                 continue;
             }
-            clause_literals.push_back(literal);
+            int var = abs(literal);
+            // add as new variable if haven't seen yet
+            if (original_to_new_var.find(var) == original_to_new_var.end()) {
+                original_to_new_var[var] = cur_variable;
+                new_to_original_var[cur_variable] = var;
+                cur_variable++;
+            }
+            int new_literal = original_to_new_var[var];
+            if (literal < 0) {
+                new_literal = -new_literal;
+            }
+            original_literals.push_back(literal);
+            clause_literals.push_back(new_literal);
         }
+
 		auto c = std::make_unique<Clause>();
 		c->literals = clause_literals;
         c->index = solver->clauses.size();
-
+        solver->original_clauses.push_back(original_literals);
         if (!solver->add_clause(std::move(c))) {
             return nullptr;
         }
     }
+    solver->original_to_new_var = original_to_new_var;
+    solver->new_to_original_var = new_to_original_var;
+    solver->num_vars = cur_variable - 1;
 
     file.close();
     return solver;

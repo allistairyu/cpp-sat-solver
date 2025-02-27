@@ -9,8 +9,7 @@
 
 struct Result {
 	bool sat;
-	std::vector<int> variables;
-	std::bitset<20000> values;
+	std::unordered_map<int, char> values;
 };
 
 int main(int argc, char* argv[]) {
@@ -37,14 +36,13 @@ int main(int argc, char* argv[]) {
         // solver->print_instance();
 		r.sat = solver->solve();
     	watch.stop();
-    	r.values = solver->values;
-    	r.variables = solver->variables;
+    	r.values = solver->get_final_assignments();
     	if (r.sat && !solver->verify_solution()) {
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";
     		bool first = true;
-    		for (const int& var : solver->variables) {
+    		for (const auto& pair : r.values) {
     			if (!first) std::cout << " ";
-    			std::cout << var << " " << (solver->values[var] ? "true" : "false");
+    			std::cout << pair.first << " " << (pair.second ? "true" : "false");
     			first = false;
     		}
     		std::cout << "\"}\n";
@@ -61,9 +59,9 @@ int main(int argc, char* argv[]) {
 	if (r.sat) {
 		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";
 		bool first = true;
-		for (const int& var : r.variables) {
+		for (const auto& pair : r.values) {
 			if (!first) std::cout << " ";
-			std::cout << var << " " << (r.values[var] ? "true" : "false");
+			std::cout << pair.first << " " << (pair.second ? "true" : "false");
 			first = false;
 		}
 		std::cout << "\"}\n";

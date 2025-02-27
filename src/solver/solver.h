@@ -58,7 +58,7 @@ public:
 	Solver(int, int);
 	~Solver();
 
-	void add_variable(const int);
+	int add_variable(const int);
 	bool add_clause(std::unique_ptr<Clause>);
 	bool solve();
 	bool unit_propagation();
@@ -73,7 +73,7 @@ public:
 	void debug_print_state(int);
 	void log_decision_path(const std::string &filename);
 
-	void copy_clauses();
+	std::unordered_map<int, char> get_final_assignments();
 
 	void print_instance() const;
 	void print_trail() const;
@@ -84,19 +84,20 @@ public:
 	int depth = 0;
 	int iteration = 0;
 
-	std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
-	std::bitset<20000> assigned;
-	// std::vector<char> values;
-	// std::vector<char> assigned;
+	// std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
+	// std::bitset<20000> assigned;
+	std::vector<char> values;
+	std::vector<char> assigned;
 
 	// variables
-	std::unordered_set<int> unique_variables;
-	std::vector<int> variables;
+	std::unordered_map<int, int> original_to_new_var;
+	std::unordered_map<int, int> new_to_original_var;
+
+	// std::vector<int> variables;
 
 	// clauses
 	std::vector<std::unique_ptr<Clause>> clauses;
-
-	std::vector<Clause> original_clauses;
+	std::vector<std::vector<int>> original_clauses;
 
     // watches: literal -> clauses
 	// std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
