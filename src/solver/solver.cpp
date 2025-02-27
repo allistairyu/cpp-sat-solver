@@ -2,11 +2,52 @@
 #include <cassert>
 #include <fstream>
 
+int luby(int k) {
+	int power = 1;
+	while (power <= k + 1) power *= 2;
+	power /= 2;
+
+	if (k + 1 == power) return power / 2;
+	return luby(k - power + 1);
+}
+
+bool Solver::check_restart() {
+	// int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit + noise(rng);
+	int restart_threshold = base_conflict_limit * (1 << restart_index);
+	if (conflicts >= restart_threshold) {
+		restart_index++;
+		conflicts = 0;
+		return true;
+	}
+	return false;
+}
+
+void Solver::restart() {
+	std::shuffle(std::begin(variables), std::end(variables), rng);
+	// std::cout << "new vector ordering:" << std::endl;
+	// for (int i = 0; i < variables.size(); i++) {
+	// 	std::cout << variables[i];
+	// }
+	// std::cout << std::endl;
+	head_index = trail.size() - 1;
+	// std::fill(values.begin(), values.end(), 0);
+	// std::fill(assigned.begin(), assigned.end(), 0);
+	values = initial_values;
+	assigned = initial_assigned;
+	trail = initial_trail;
+}
+
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
-	assigned(vars + 1), values(vars + 1)
-{}
+	assigned(vars + 1), values(vars + 1),
+	rng(std::random_device{}()), noise(-20, 20), initial_assigned(vars + 1),
+	initial_values(vars + 1)
+{
+	for (int i = 1; i <= vars; i++) {
+		variables.push_back(i);
+	}
+}
 
 // add clause
 // return false if conflicting assignment or empty clause
@@ -47,6 +88,9 @@ bool Solver::add_clause(Clause& c) {
 }
 
 bool Solver::solve() {
+	initial_values = values;
+	initial_assigned = assigned;
+	initial_trail = trail;
 	while (true) {
 		iteration++;
 		// debug_print_state(iteration);
@@ -56,6 +100,11 @@ bool Solver::solve() {
 			// std::cout << "CONFLICT DETECTED\n" << std::endl;
 			if (!backtrack()) {
 				return false;
+			}
+			conflicts++;
+			if (check_restart()) {
+				restart();
+				restart_index++;
 			}
 		} else {
 			// there should be no UNSAT clauses here!
@@ -113,7 +162,7 @@ bool Solver::backtrack() {
 }
 
 int Solver::search_heuristic() {
-	for (int var = 1; var <= num_vars; var++) {
+	for (const int var : variables) {
 		if (!assigned[var]) {
 			return var;
 		}
@@ -127,7 +176,7 @@ bool Solver::clause_satisfied(const Clause &c) {
 
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
-	for (int var = 1; var <= num_vars; var++) {
+	for (const int var : variables) {
 		int original_var = new_to_original_var[var];
 		final_assignments[original_var] = values[var];
 	}

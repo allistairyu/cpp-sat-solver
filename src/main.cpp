@@ -36,6 +36,8 @@ int main(int argc, char* argv[]) {
         // solver->print_instance();
 		r.sat = solver->solve();
     	watch.stop();
+    	std::cout << "Number of conflicts: " << solver->conflicts << std::endl;
+    	std::cout << "Number of restarts: " << solver->restart_index << std::endl;
     	r.values = solver->get_final_assignments();
     	if (r.sat && !solver->verify_solution()) {
     		std::cout << std::fixed << std::setprecision(2) << "{\"Instance\": \"" << filename << "\", \"Time\": " << watch.getTime() << ", \"Result\": \"SAT\", \"Solution\": \"";

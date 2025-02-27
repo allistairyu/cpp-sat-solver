@@ -10,6 +10,7 @@
 #include <memory>
 #include <bitset>
 #include <cassert>
+#include <random>
 
 struct Watcher {
 	size_t clause_index; // clause being watched
@@ -75,6 +76,17 @@ public:
 
 	std::unordered_map<int, char> get_final_assignments();
 
+	bool check_restart();
+	void restart();
+
+	int conflicts = 0;
+	int base_conflict_limit = 1000;
+	int last_restart_conflict = 0;
+	double growth_factor = 10;
+	int restart_index = 0;
+	int excessive_restart_threshold = 5000;
+	std::uniform_int_distribution<int> noise;
+
 	void print_instance() const;
 	void print_trail() const;
 
@@ -84,27 +96,31 @@ public:
 	int depth = 0;
 	int iteration = 0;
 
-	// std::bitset<20000> values; // TODO: eventually map everything to bitset of size num_vars
-	// std::bitset<20000> assigned;
 	std::vector<char> values;
 	std::vector<char> assigned;
+
+	std::vector<char> initial_values;
+	std::vector<char> initial_assigned;
+	std::vector<Decision> initial_trail;
 
 	// variables
 	std::unordered_map<int, int> original_to_new_var;
 	std::unordered_map<int, int> new_to_original_var;
 
-	// std::vector<int> variables;
+	std::vector<int> variables;
 
 	// clauses
 	std::vector<Clause>clauses;
 	std::vector<std::vector<int>> original_clauses;
 
     // watches: literal -> clauses
-	// std::unordered_map<int, std::vector<std::shared_ptr<Watcher>>> watches; // TODO: eventually make this a vector
 	WatchMap watches;
 
 	// trail: stack of assignments
 	std::vector<Decision> trail;
+
+
+	std::default_random_engine rng;
 };
 
 #endif
