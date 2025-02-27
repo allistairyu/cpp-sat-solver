@@ -10,11 +10,15 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     }
 
     std::string line;
-	std::unique_ptr<Solver> solver;
+    std::unique_ptr<Solver> solver;
     int cur_variable = 1;
     std::unordered_map<int, int> original_to_new_var;
     std::unordered_map<int, int> new_to_original_var;
 
+    std::unordered_map<int, int> literal_count;
+    std::unordered_map<int, int> sign_count;
+
+    std::vector<std::vector<int>> all_clauses; // Store clauses before adding
 
     while (std::getline(file, line)) {
         std::istringstream iss(line);
@@ -22,7 +26,6 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         std::string token;
 
         while (iss >> token) tokens.push_back(token);
-
         if (tokens.empty() || tokens[0] == "c") continue;
 
         if (tokens[0] == "p") {
@@ -31,7 +34,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             }
             int numVars = std::stoi(tokens[2]);
             int numClauses = std::stoi(tokens[3]);
-			solver = std::make_unique<Solver>(numVars, numClauses);
+            solver = std::make_unique<Solver>(numVars, numClauses);
             continue;
         }
 
@@ -39,27 +42,18 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             throw std::runtime_error("Error: DIMACS file does not have a problem line");
         }
 
-        // std::vector<int> clause_literals;
-        // std::unordered_set<int> seen;
-        // for (size_t i = 0; i < tokens.size(); ++i) {
-        //     int literal = std::stoi(tokens[i]);
-        //     if (literal == 0) break;
-        //     if (!seen.insert(literal).second) {
-        //         continue;
-        //     }
-        //     clause_literals.push_back(literal);
-        // }
         std::vector<int> original_literals;
         std::vector<int> clause_literals;
         std::unordered_set<int> clause_seen;
+
         for (size_t i = 0; i < tokens.size(); i++) {
             int literal = std::stoi(tokens[i]);
             if (literal == 0) break;
             if (!clause_seen.insert(literal).second) {
                 continue;
             }
+
             int var = abs(literal);
-            // add as new variable if haven't seen yet
             if (original_to_new_var.find(var) == original_to_new_var.end()) {
                 original_to_new_var[var] = cur_variable;
                 new_to_original_var[cur_variable] = var;
@@ -69,7 +63,49 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             if (literal < 0) {
                 new_literal = -new_literal;
             }
+
+            literal_count[abs(literal)]++;
+            sign_count[literal]++;
+
             original_literals.push_back(literal);
+            clause_literals.push_back(new_literal);
+        }
+
+        all_clauses.push_back(original_literals);
+    }
+
+    file.close();
+
+    std::unordered_set<int> pure_literals;
+    for (const auto& [literal, count] : literal_count) {
+        if (sign_count[literal] == 0 || sign_count[-literal] == 0) {
+            pure_literals.insert(literal);
+        }
+    }
+
+    for (const auto& original_literals : all_clauses) {
+        bool contains_pure_literal = false;
+        for (int lit : original_literals) {
+            if (pure_literals.count(abs(lit))) {
+                contains_pure_literal = true;
+                break;
+            }
+        }
+
+        if (contains_pure_literal) {
+            continue;
+        }
+
+        std::vector<int> clause_literals;
+        std::unordered_set<int> clause_seen;
+        for (int lit : original_literals) {
+            if (!clause_seen.insert(lit).second) {
+                continue;
+            }
+            int new_literal = original_to_new_var[abs(lit)];
+            if (lit < 0) {
+                new_literal = -new_literal;
+            }
             clause_literals.push_back(new_literal);
         }
 
@@ -84,12 +120,11 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         if (temp_clause.literals.size() > 1) {
             solver->clauses.emplace_back(std::move(temp_clause));
         }
-
     }
+
     solver->original_to_new_var = original_to_new_var;
     solver->new_to_original_var = new_to_original_var;
     solver->num_vars = cur_variable - 1;
 
-    file.close();
     return solver;
 }

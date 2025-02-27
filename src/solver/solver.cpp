@@ -24,24 +24,40 @@ bool Solver::check_restart() {
 
 void Solver::restart() {
 	std::shuffle(std::begin(variables), std::end(variables), rng);
-	// std::cout << "new vector ordering:" << std::endl;
-	// for (int i = 0; i < variables.size(); i++) {
-	// 	std::cout << variables[i];
-	// }
-	// std::cout << std::endl;
-	head_index = trail.size() - 1;
-	// std::fill(values.begin(), values.end(), 0);
-	// std::fill(assigned.begin(), assigned.end(), 0);
 	values = initial_values;
 	assigned = initial_assigned;
 	trail = initial_trail;
+	head_index = trail.size() - 1;
 }
+
+// void Solver::eliminate_pure_literals() {
+// 	std::vector<char> pure_literals(num_vars + 1); // 0 unseen, 1 pos, 2 neg, 3 both
+//
+// 	for (int i = 0; i < clauses.size(); i++) {
+// 		const auto& clause = clauses[i];
+// 		for (int literal : clause.literals) {
+// 			pure_literals[abs(literal)] |= (literal < 0) + 1;
+// 		}
+// 	}
+//
+// 	std::vector<Clause> new_clauses;
+// 	for (int i = 0; i < clauses.size(); i++) {
+// 		const auto& clause = clauses[i];
+// 		for (int literal : clause.literals) {
+// 			if (pure_literals[abs(literal)] == 3) {
+// 				break;
+// 			}
+// 			new_clauses.push_back(clause);
+// 		}
+// 	}
+// 	clauses = new_clauses;
+// }
 
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
 	assigned(vars + 1), values(vars + 1),
-	rng(std::random_device{}()), noise(-20, 20), initial_assigned(vars + 1),
+	rng(42), noise(-20, 20), initial_assigned(vars + 1),
 	initial_values(vars + 1)
 {
 	for (int i = 1; i <= vars; i++) {
@@ -91,6 +107,7 @@ bool Solver::solve() {
 	initial_values = values;
 	initial_assigned = assigned;
 	initial_trail = trail;
+	// eliminate_pure_literals();
 	while (true) {
 		iteration++;
 		// debug_print_state(iteration);
@@ -102,10 +119,10 @@ bool Solver::solve() {
 				return false;
 			}
 			conflicts++;
-			if (check_restart()) {
-				restart();
-				restart_index++;
-			}
+			// if (check_restart()) {
+			// 	restart();
+			// 	restart_index++;
+			// }
 		} else {
 			// there should be no UNSAT clauses here!
 			// check sat

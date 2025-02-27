@@ -76,6 +76,8 @@ public:
 
 	std::unordered_map<int, char> get_final_assignments();
 
+	void eliminate_pure_literals();
+
 	bool check_restart();
 	void restart();
 
