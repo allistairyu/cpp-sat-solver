@@ -15,10 +15,9 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     std::unordered_map<int, int> original_to_new_var;
     std::unordered_map<int, int> new_to_original_var;
 
-    std::unordered_map<int, int> literal_count;
     std::unordered_map<int, int> sign_count;
 
-    std::vector<std::vector<int>> all_clauses; // Store clauses before adding
+    std::vector<std::vector<int>> all_clauses;
 
     while (std::getline(file, line)) {
         std::istringstream iss(line);
@@ -64,8 +63,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
                 new_literal = -new_literal;
             }
 
-            literal_count[abs(literal)]++;
-            sign_count[literal]++;
+            sign_count[new_literal]++;
 
             original_literals.push_back(literal);
             clause_literals.push_back(new_literal);
@@ -77,49 +75,54 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     file.close();
 
     std::unordered_set<int> pure_literals;
-    for (const auto& [literal, count] : literal_count) {
-        if (sign_count[literal] == 0 || sign_count[-literal] == 0) {
-            pure_literals.insert(literal);
+    for (int var = 1; var < cur_variable; var++) {
+        // assert(sign_count[var] || sign_count[-var]);
+        int new_var = original_to_new_var[var];
+        if (sign_count[new_var] == 0 || sign_count[-new_var] == 0) {
+            pure_literals.insert(new_var);
+            solver->assigned[new_var] = 1;
+            solver->values[new_var] = sign_count[new_var] > 0;
+            Decision d;
+            d.literal = (sign_count[new_var] > 0) ? new_var : -new_var;
+            d.branch = PROPAGATED;
+            solver->trail.push_back(d);
         }
     }
 
     for (const auto& original_literals : all_clauses) {
         bool contains_pure_literal = false;
         for (int lit : original_literals) {
-            if (pure_literals.count(abs(lit))) {
+            int new_var = original_to_new_var[abs(lit)];
+            if (pure_literals.count(new_var)) {
                 contains_pure_literal = true;
                 break;
             }
         }
 
-        if (contains_pure_literal) {
-            continue;
-        }
-
         std::vector<int> clause_literals;
         std::unordered_set<int> clause_seen;
         for (int lit : original_literals) {
-            if (!clause_seen.insert(lit).second) {
+            int new_var = original_to_new_var[abs(lit)];
+            int new_lit = lit > 0 ? new_var : -new_var;
+            if (!clause_seen.insert(new_lit).second) {
                 continue;
             }
-            int new_literal = original_to_new_var[abs(lit)];
-            if (lit < 0) {
-                new_literal = -new_literal;
-            }
-            clause_literals.push_back(new_literal);
+            clause_literals.push_back(new_lit);
         }
 
         Clause temp_clause;
         temp_clause.literals = clause_literals;
         solver->original_clauses.push_back(original_literals);
 
+        if (contains_pure_literal) {
+            continue;
+        }
+
+        // empty clause
         if (!solver->add_clause(temp_clause)) {
             return nullptr;
         }
 
-        if (temp_clause.literals.size() > 1) {
-            solver->clauses.emplace_back(std::move(temp_clause));
-        }
     }
 
     solver->original_to_new_var = original_to_new_var;

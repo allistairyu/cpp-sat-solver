@@ -97,7 +97,8 @@ bool Solver::add_clause(Clause& c) {
 		watches[lit2].push_back(w2);
 		c.watchers.push_back(w1);
 		c.watchers.push_back(w2);
-		clauses.push_back(std::move(c));
+		clauses.emplace_back(std::move(c));
+		// clauses.push_back(std::move(c));
 
 	}
 	return true;
