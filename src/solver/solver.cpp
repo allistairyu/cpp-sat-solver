@@ -60,9 +60,6 @@ Solver::Solver(const int vars, const int clauses) :
 	rng(42), noise(-20, 20), initial_assigned(vars + 1),
 	initial_values(vars + 1)
 {
-	for (int i = 1; i <= vars; i++) {
-		variables.push_back(i);
-	}
 }
 
 // add clause
@@ -109,6 +106,10 @@ bool Solver::solve() {
 	initial_assigned = assigned;
 	initial_trail = trail;
 	// eliminate_pure_literals();
+	// if (!verify_nonzero_variables()) {
+	// 	std::cout << "variable of zero found" << std::endl;
+	// 	return false;
+	// }
 	while (true) {
 		iteration++;
 		// debug_print_state(iteration);
@@ -180,7 +181,8 @@ bool Solver::backtrack() {
 }
 
 int Solver::search_heuristic() {
-	for (const int var : variables) {
+	// for (const int var : variables) {
+	for (int var = 1; var <= num_vars; var++) {
 		if (!assigned[var]) {
 			return var;
 		}
@@ -192,10 +194,22 @@ bool Solver::clause_satisfied(const Clause &c) {
 	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
 }
 
+// bool Solver::verify_nonzero_variables() {
+// 	for (int var : variables) {
+// 		if (var == 0) {
+// 			return false;
+// 		}
+// 	}
+// 	return true;
+// }
+
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
-	for (const int var : variables) {
+	// for (const int var : variables) {
+	for (int var = 1; var <= num_vars; var++) {
 		int original_var = new_to_original_var[var];
+		assert(original_var > 0);
+
 		final_assignments[original_var] = values[var];
 	}
 	return final_assignments;

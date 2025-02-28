@@ -121,6 +121,8 @@ public:
 	// trail: stack of assignments
 	std::vector<Decision> trail;
 
+	bool verify_nonzero_variables();
+
 
 	std::default_random_engine rng;
 };

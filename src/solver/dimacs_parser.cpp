@@ -53,6 +53,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             }
 
             int var = abs(literal);
+            assert(var != 0);
             if (original_to_new_var.find(var) == original_to_new_var.end()) {
                 original_to_new_var[var] = cur_variable;
                 new_to_original_var[cur_variable] = var;
@@ -75,9 +76,10 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     file.close();
 
     std::unordered_set<int> pure_literals;
-    for (int var = 1; var < cur_variable; var++) {
+    for (int new_var = 1; new_var < cur_variable; new_var++) {
         // assert(sign_count[var] || sign_count[-var]);
-        int new_var = original_to_new_var[var];
+        // int new_var = original_to_new_var[var];
+        assert(new_var > 0);
         if (sign_count[new_var] == 0 || sign_count[-new_var] == 0) {
             pure_literals.insert(new_var);
             solver->assigned[new_var] = 1;
