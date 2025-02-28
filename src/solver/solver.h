@@ -111,6 +111,9 @@ public:
 
 	std::vector<int> variables;
 
+	// jeroslow-wang weights
+	std::unordered_map<int, double> jw_weights;
+
 	// clauses
 	std::vector<Clause>clauses;
 	std::vector<std::vector<int>> original_clauses;

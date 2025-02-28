@@ -2,57 +2,6 @@
 #include <cassert>
 #include <fstream>
 
-int luby(int k) {
-	int power = 1;
-	while (power <= k + 1) power *= 2;
-	power /= 2;
-
-	if (k + 1 == power) return power / 2;
-	return luby(k - power + 1);
-}
-
-bool Solver::check_restart() {
-	// int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit + noise(rng);
-	int restart_threshold = base_conflict_limit * (1 << restart_index);
-	if (conflicts >= restart_threshold) {
-		restart_index++;
-		conflicts = 0;
-		return true;
-	}
-	return false;
-}
-
-void Solver::restart() {
-	std::shuffle(std::begin(variables), std::end(variables), rng);
-	values = initial_values;
-	assigned = initial_assigned;
-	trail = initial_trail;
-	head_index = trail.size() - 1;
-}
-
-// void Solver::eliminate_pure_literals() {
-// 	std::vector<char> pure_literals(num_vars + 1); // 0 unseen, 1 pos, 2 neg, 3 both
-//
-// 	for (int i = 0; i < clauses.size(); i++) {
-// 		const auto& clause = clauses[i];
-// 		for (int literal : clause.literals) {
-// 			pure_literals[abs(literal)] |= (literal < 0) + 1;
-// 		}
-// 	}
-//
-// 	std::vector<Clause> new_clauses;
-// 	for (int i = 0; i < clauses.size(); i++) {
-// 		const auto& clause = clauses[i];
-// 		for (int literal : clause.literals) {
-// 			if (pure_literals[abs(literal)] == 3) {
-// 				break;
-// 			}
-// 			new_clauses.push_back(clause);
-// 		}
-// 	}
-// 	clauses = new_clauses;
-// }
-
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
@@ -80,7 +29,6 @@ bool Solver::add_clause(Clause& c) {
 		d.literal = literal;
 		d.branch = PROPAGATED;
 		trail.push_back(d);
-		// log_decision_path("solver_log.txt");
 	} else {
 		const int lit1 = c.literals[0];
 		const int lit2 = c.literals[1];
@@ -95,8 +43,6 @@ bool Solver::add_clause(Clause& c) {
 		c.watchers.push_back(w1);
 		c.watchers.push_back(w2);
 		clauses.emplace_back(std::move(c));
-		// clauses.push_back(std::move(c));
-
 	}
 	return true;
 }
@@ -105,18 +51,10 @@ bool Solver::solve() {
 	initial_values = values;
 	initial_assigned = assigned;
 	initial_trail = trail;
-	// eliminate_pure_literals();
-	// if (!verify_nonzero_variables()) {
-	// 	std::cout << "variable of zero found" << std::endl;
-	// 	return false;
-	// }
 	while (true) {
 		iteration++;
-		// debug_print_state(iteration);
-		// unit_propagation();
 		if (unit_propagation()) {
 			// conflict; need to backtrack
-			// std::cout << "CONFLICT DETECTED\n" << std::endl;
 			if (!backtrack()) {
 				return false;
 			}
@@ -136,7 +74,10 @@ bool Solver::solve() {
 				if (sat) {
 					num_sat++;
 				} else {
-					break;
+					for (int literal : clause.literals) {
+						jw_weights[literal] += pow(2, -clause.literals.size());
+					}
+					// break;
 				}
 			}
 			if (num_sat == clauses.size()) {
@@ -151,7 +92,8 @@ bool Solver::solve() {
 			d.decision_level = depth;
 			trail.push_back(d);
 			depth++;
-			// log_decision_path("solver_log.txt");
+
+			jw_weights.clear();
 		}
 	}
 }
@@ -181,27 +123,30 @@ bool Solver::backtrack() {
 }
 
 int Solver::search_heuristic() {
-	// for (const int var : variables) {
-	for (int var = 1; var <= num_vars; var++) {
-		if (!assigned[var]) {
-			return var;
+	// for (int var = 1; var <= num_vars; var++) {
+	// 	if (!assigned[var]) {
+	// 		return var;
+	// 	}
+	// }
+	// return 0; // no more unassigned variables
+
+	int literal = 0;
+	double max_value = -1;
+
+	for (const auto& pair : jw_weights) {
+		if (!assigned[abs(pair.first)]) {
+			if (pair.second > max_value) {
+				max_value = pair.second;
+				literal = pair.first;
+			}
 		}
 	}
-	return 0; // no more unassigned variables
+	return literal;
 }
 
 bool Solver::clause_satisfied(const Clause &c) {
 	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
 }
-
-// bool Solver::verify_nonzero_variables() {
-// 	for (int var : variables) {
-// 		if (var == 0) {
-// 			return false;
-// 		}
-// 	}
-// 	return true;
-// }
 
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
@@ -239,7 +184,6 @@ bool Solver::unit_propagation() {
 			}
 
 			// clause not satisfied; need to reassign watched literal
-			// std::cout << "reassigning literal " << literal << std::endl;
 			bool reassigned = false;
 			assert(w.clause_index < clauses.size() && "Clause index out of range"); // assert clause_index is valid
 			const auto& clause = clauses[w.clause_index];
@@ -264,7 +208,6 @@ bool Solver::unit_propagation() {
 
 			// no more literals to watch: unit clause
 			if (assigned[abs(w.other->literal)] && !get_value(w.other->literal)) {
-				// TODO: anything here?
 				return true;
 			}
 
@@ -321,8 +264,6 @@ bool Solver::verify_solution() {
 }
 
 void Solver::delete_watch(const int literal, Watcher &w) {
-	// std::vector<std::shared_ptr<Watcher>>& watch_list = watches[literal];
-
 	if (watches[literal].empty()) return;
 
 	size_t last_index = watches[literal].size() - 1;
@@ -341,6 +282,25 @@ void Solver::delete_watch(const int literal, Watcher &w) {
 	watches[literal].pop_back();
 }
 
+bool Solver::check_restart() {
+	// int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit + noise(rng);
+	int restart_threshold = base_conflict_limit * (1 << restart_index);
+	if (conflicts >= restart_threshold) {
+		restart_index++;
+		conflicts = 0;
+		return true;
+	}
+	return false;
+}
+
+void Solver::restart() {
+	std::shuffle(std::begin(variables), std::end(variables), rng);
+	values = initial_values;
+	assigned = initial_assigned;
+	trail = initial_trail;
+	head_index = trail.size() - 1;
+}
+
 void Solver::print_trail() const {
 	std::cout << "[ ";
 	for (const Decision& d : trail) {
@@ -349,7 +309,6 @@ void Solver::print_trail() const {
 	std::cout << "]\n";
 }
 
-// TODO: should be const
 // void Solver::debug_print_state(int iteration) {
 // #ifdef DEBUG_MODE
 // 	std::cout << "========================" << iteration << std::endl;
@@ -394,59 +353,6 @@ void Solver::print_trail() const {
 // #endif
 // }
 //
-// void Solver::log_decision_path(const std::string &filename) {
-// #ifdef DEBUG_MODE
-//     std::ofstream log_file(filename, std::ios::app);
-//     if (!log_file) {
-//         std::cerr << "Error: Could not open log file." << std::endl;
-//         return;
-//     }
-//
-//     log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
-//
-//     log_file << "\nAssignments:\n";
-//     for (int var = 1; var <= num_vars; var++) {
-//         if (assigned[var]) {
-//             log_file << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
-//         }
-//     }
-//
-//     log_file << "\nTrail (Decision Path):\n";
-//     for (size_t i = 0; i < trail.size(); i++) {
-//         log_file << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
-//         if (trail[i].branch == FLIPPED) {
-//             log_file << " (branch flipped)";
-//         } else if (trail[i].branch == PROPAGATED) {
-//             log_file << " (propagated)";
-//         }
-//         log_file << "\n";
-//     }
-//
-//     log_file << "\nClauses and Watched Literals:\n";
-//     for (size_t i = 0; i < clauses.size(); i++) {
-//         const Clause* cl = clauses[i].get();
-//         log_file << "Clause " << i << ": (";
-//         for (size_t j = 0; j < cl->literals.size(); j++) {
-//             int lit = cl->literals[j];
-//             int var = abs(lit);
-//             bool val = get_value(var);
-//             char assignChar = val ? 'T' : 'F';
-//             log_file << lit << "[" << assignChar << "]";
-//             if (j < cl->literals.size() - 1)
-//                 log_file << " ∨ ";
-//         }
-//         log_file << ") ";
-//
-//         bool sat = clause_satisfied(*cl);
-//         log_file << (sat? "SAT" : "UNSAT");
-//         log_file << "\n";
-//     }
-//
-//     log_file << "=================================================" << iteration << "\n\n";
-//     log_file.close();
-// #endif
-// }
-
 
 Solver::~Solver() {
 	for (auto& clause : clauses) {
