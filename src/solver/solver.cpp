@@ -59,10 +59,10 @@ bool Solver::solve() {
 				return false;
 			}
 			conflicts++;
-			// if (check_restart()) {
-			// 	restart();
-			// 	restart_index++;
-			// }
+			if (check_restart()) {
+				restart();
+				restart_index++;
+			}
 		} else {
 			// there should be no UNSAT clauses here!
 			// check sat
@@ -150,8 +150,8 @@ bool Solver::clause_satisfied(const Clause &c) {
 
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
-	// for (const int var : variables) {
-	for (int var = 1; var <= num_vars; var++) {
+	for (const int var : variables) {
+	// for (int var = 1; var <= num_vars; var++) {
 		int original_var = new_to_original_var[var];
 		assert(original_var > 0);
 

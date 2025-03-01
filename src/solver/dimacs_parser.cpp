@@ -19,6 +19,8 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
 
     std::vector<std::vector<int>> all_clauses;
 
+    std::vector<int> variables;
+
     while (std::getline(file, line)) {
         std::istringstream iss(line);
         std::vector<std::string> tokens;
@@ -57,6 +59,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             if (original_to_new_var.find(var) == original_to_new_var.end()) {
                 original_to_new_var[var] = cur_variable;
                 new_to_original_var[cur_variable] = var;
+                variables.push_back(cur_variable);
                 cur_variable++;
             }
             int new_literal = original_to_new_var[var];
@@ -130,6 +133,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     solver->original_to_new_var = original_to_new_var;
     solver->new_to_original_var = new_to_original_var;
     solver->num_vars = cur_variable - 1;
+    solver->variables = variables;
 
     return solver;
 }
