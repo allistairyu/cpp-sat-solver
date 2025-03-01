@@ -124,7 +124,8 @@ public:
 
 	void bump_activity(int);
 	void decay_activities();
-	std::unordered_map<int, double> vsids_scores;
+	// std::unordered_map<int, double> vsids_scores;
+	std::vector<double> vsids_scores;
 	double decay_factor = 0.95;
 	double bump_amount = 1.0;
 

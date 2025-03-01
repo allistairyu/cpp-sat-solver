@@ -7,7 +7,7 @@ void Solver::bump_activity(int var) {
 }
 
 void Solver::decay_activities() {
-	for (auto& [var, score] : vsids_scores) {
+	for (double &score : vsids_scores) {
 		score *= decay_factor;
 	}
 }
@@ -31,35 +31,12 @@ void Solver::restart() {
 	head_index = trail.size() - 1;
 }
 
-// void Solver::eliminate_pure_literals() {
-// 	std::vector<char> pure_literals(num_vars + 1); // 0 unseen, 1 pos, 2 neg, 3 both
-//
-// 	for (int i = 0; i < clauses.size(); i++) {
-// 		const auto& clause = clauses[i];
-// 		for (int literal : clause.literals) {
-// 			pure_literals[abs(literal)] |= (literal < 0) + 1;
-// 		}
-// 	}
-//
-// 	std::vector<Clause> new_clauses;
-// 	for (int i = 0; i < clauses.size(); i++) {
-// 		const auto& clause = clauses[i];
-// 		for (int literal : clause.literals) {
-// 			if (pure_literals[abs(literal)] == 3) {
-// 				break;
-// 			}
-// 			new_clauses.push_back(clause);
-// 		}
-// 	}
-// 	clauses = new_clauses;
-// }
-
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
 	assigned(vars + 1), values(vars + 1),
 	rng(42), noise(-20, 20), initial_assigned(vars + 1),
-	initial_values(vars + 1)
+	initial_values(vars + 1), vsids_scores(vars + 1)
 {
 }
 
@@ -106,22 +83,19 @@ bool Solver::solve() {
 	initial_values = values;
 	initial_assigned = assigned;
 	initial_trail = trail;
-	// eliminate_pure_literals();
-	// if (!verify_nonzero_variables()) {
-	// 	std::cout << "variable of zero found" << std::endl;
-	// 	return false;
-	// }
+
 	while (true) {
 		iteration++;
 		// debug_print_state(iteration);
-		// unit_propagation();
 		if (unit_propagation()) {
 			// conflict; need to backtrack
-			// std::cout << "CONFLICT DETECTED\n" << std::endl;
 			if (!backtrack()) {
 				return false;
 			}
 			conflicts++;
+			if (conflicts % 100) {
+				decay_activities();
+			}
 			// if (check_restart()) {
 			// 	restart();
 			// 	restart_index++;
@@ -133,7 +107,6 @@ bool Solver::solve() {
 			for (int i = 0; i < clauses.size(); i++) {
 				const auto& clause = clauses[i];
 				const bool sat = clause_satisfied(clause);
-				// assert(sat != FALSE);
 				if (sat) {
 					num_sat++;
 				} else {
@@ -161,7 +134,6 @@ bool Solver::backtrack() {
 	// backtrack until we can flip decision
 	while (!trail.empty()) {
 		Decision& d = trail.back();
-		// head_index--;
 		if (d.branch == INITIAL) {
 			// flip decision
 			d.branch = FLIPPED;
@@ -183,18 +155,9 @@ bool Solver::backtrack() {
 }
 
 int Solver::search_heuristic() {
-	// for (const int var : variables) {
-	// for (int var = 1; var <= num_vars; var++) {
-	// 	if (!assigned[var]) {
-	// 		return var;
-	// 	}
-	// }
-	// return 0; // no more unassigned variables
-
 	int best_var = -1;
 	double best_score = -1.0;
 
-	// for (int var : variables) {
 	for (int var = 1; var <= num_vars; var++) {
 		if (!assigned[var] && vsids_scores[var] > best_score) {
 			best_var = var;
@@ -209,18 +172,8 @@ bool Solver::clause_satisfied(const Clause &c) {
 	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
 }
 
-// bool Solver::verify_nonzero_variables() {
-// 	for (int var : variables) {
-// 		if (var == 0) {
-// 			return false;
-// 		}
-// 	}
-// 	return true;
-// }
-
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
-	// for (const int var : variables) {
 	for (int var = 1; var <= num_vars; var++) {
 		int original_var = new_to_original_var[var];
 		assert(original_var > 0);
@@ -254,7 +207,6 @@ bool Solver::unit_propagation() {
 			}
 
 			// clause not satisfied; need to reassign watched literal
-			// std::cout << "reassigning literal " << literal << std::endl;
 			bool reassigned = false;
 			assert(w.clause_index < clauses.size() && "Clause index out of range"); // assert clause_index is valid
 			const auto& clause = clauses[w.clause_index];
@@ -302,15 +254,6 @@ bool Solver::unit_propagation() {
 	return false;
 }
 
-// return true if pure literal found and removed
-bool Solver::pure_literal_elimination() {
-	return false;
-}
-
-void Solver::search() {
-
-}
-
 void Solver::print_instance() const {
     std::cout << "SAT Instance: " << num_vars << " variables, " << num_clauses << " clauses\n";
     for (const auto& clause : clauses) {
@@ -339,8 +282,6 @@ bool Solver::verify_solution() {
 }
 
 void Solver::delete_watch(const int literal, Watcher &w) {
-	// std::vector<std::shared_ptr<Watcher>>& watch_list = watches[literal];
-
 	if (watches[literal].empty()) return;
 
 	size_t last_index = watches[literal].size() - 1;
