@@ -61,7 +61,6 @@ bool Solver::solve() {
 			conflicts++;
 			if (check_restart()) {
 				restart();
-				restart_index++;
 			}
 		} else {
 			// there should be no UNSAT clauses here!
@@ -283,9 +282,10 @@ void Solver::delete_watch(const int literal, Watcher &w) {
 }
 
 bool Solver::check_restart() {
-	// int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit + noise(rng);
-	int restart_threshold = base_conflict_limit * (1 << restart_index);
+	int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit;
+	// int restart_threshold = base_conflict_limit * (1 << restart_index);
 	if (conflicts >= restart_threshold) {
+		std::cout << "restarting... conflicts: " << conflicts << std::endl;
 		restart_index++;
 		conflicts = 0;
 		return true;
@@ -298,7 +298,8 @@ void Solver::restart() {
 	values = initial_values;
 	assigned = initial_assigned;
 	trail = initial_trail;
-	head_index = trail.size() - 1;
+	// head_index = trail.size() - 1;
+	head_index = 0;
 }
 
 void Solver::print_trail() const {

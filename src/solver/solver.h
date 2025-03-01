@@ -82,9 +82,9 @@ public:
 	void restart();
 
 	int conflicts = 0;
-	int base_conflict_limit = 1000;
+	int base_conflict_limit = 3000;
 	int last_restart_conflict = 0;
-	double growth_factor = 10;
+	double growth_factor = 7;
 	int restart_index = 0;
 	int excessive_restart_threshold = 5000;
 	std::uniform_int_distribution<int> noise;
