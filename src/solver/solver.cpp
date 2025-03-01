@@ -2,13 +2,14 @@
 #include <cassert>
 #include <fstream>
 
-int luby(int k) {
-	int power = 1;
-	while (power <= k + 1) power *= 2;
-	power /= 2;
+void Solver::bump_activity(int var) {
+	vsids_scores[var] += bump_amount;
+}
 
-	if (k + 1 == power) return power / 2;
-	return luby(k - power + 1);
+void Solver::decay_activities() {
+	for (auto& [var, score] : vsids_scores) {
+		score *= decay_factor;
+	}
 }
 
 bool Solver::check_restart() {
@@ -168,6 +169,7 @@ bool Solver::backtrack() {
 			values[abs(d.literal)] = d.literal > 0;
 			break;
 		} else {
+			bump_activity(abs(d.literal));
 			assigned[abs(d.literal)] = false;
 			values[abs(d.literal)] = false;
 			trail.pop_back();
@@ -182,12 +184,25 @@ bool Solver::backtrack() {
 
 int Solver::search_heuristic() {
 	// for (const int var : variables) {
+	// for (int var = 1; var <= num_vars; var++) {
+	// 	if (!assigned[var]) {
+	// 		return var;
+	// 	}
+	// }
+	// return 0; // no more unassigned variables
+
+	int best_var = -1;
+	double best_score = -1.0;
+
+	// for (int var : variables) {
 	for (int var = 1; var <= num_vars; var++) {
-		if (!assigned[var]) {
-			return var;
+		if (!assigned[var] && vsids_scores[var] > best_score) {
+			best_var = var;
+			best_score = vsids_scores[var];
 		}
 	}
-	return 0; // no more unassigned variables
+
+	return best_var;
 }
 
 bool Solver::clause_satisfied(const Clause &c) {
@@ -278,6 +293,9 @@ bool Solver::unit_propagation() {
 			assigned[abs(w.other->literal)] = true;
 			values[abs(w.other->literal)] = w.other->literal > 0;
 			i++;
+			for (int literal : clause.literals) {
+				bump_activity(abs(literal));
+			}
 			// log_decision_path("solver_log.txt");
 		}
 	}

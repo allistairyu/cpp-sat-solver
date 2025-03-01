@@ -121,7 +121,12 @@ public:
 	// trail: stack of assignments
 	std::vector<Decision> trail;
 
-	bool verify_nonzero_variables();
+
+	void bump_activity(int);
+	void decay_activities();
+	std::unordered_map<int, double> vsids_scores;
+	double decay_factor = 0.95;
+	double bump_amount = 1.0;
 
 
 	std::default_random_engine rng;
