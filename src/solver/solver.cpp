@@ -2,40 +2,11 @@
 #include <cassert>
 #include <fstream>
 
-void Solver::bump_activity(int var) {
-	vsids_scores[var] += bump_amount;
-}
-
-void Solver::decay_activities() {
-	for (double &score : vsids_scores) {
-		score *= decay_factor;
-	}
-}
-
-bool Solver::check_restart() {
-	// int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit + noise(rng);
-	int restart_threshold = base_conflict_limit * (1 << restart_index);
-	if (conflicts >= restart_threshold) {
-		restart_index++;
-		conflicts = 0;
-		return true;
-	}
-	return false;
-}
-
-void Solver::restart() {
-	std::shuffle(std::begin(variables), std::end(variables), rng);
-	values = initial_values;
-	assigned = initial_assigned;
-	trail = initial_trail;
-	head_index = trail.size() - 1;
-}
-
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
 	assigned(vars + 1), values(vars + 1),
-	rng(42), noise(-20, 20), initial_assigned(vars + 1),
+	rng(42), initial_assigned(vars + 1),
 	initial_values(vars + 1), vsids_scores(vars + 1)
 {
 }
@@ -79,6 +50,7 @@ bool Solver::add_clause(Clause& c) {
 	return true;
 }
 
+// main solve function
 bool Solver::solve() {
 	initial_values = values;
 	initial_assigned = assigned;
@@ -130,6 +102,7 @@ bool Solver::solve() {
 	}
 }
 
+// backtrack as much as needed
 bool Solver::backtrack() {
 	// backtrack until we can flip decision
 	while (!trail.empty()) {
@@ -154,6 +127,7 @@ bool Solver::backtrack() {
 	return !trail.empty();
 }
 
+// find highest-scoring variable in VSIDS score table
 int Solver::search_heuristic() {
 	int best_var = -1;
 	double best_score = -1.0;
@@ -168,10 +142,12 @@ int Solver::search_heuristic() {
 	return best_var;
 }
 
+// check if clause satisfied using watched literals
 bool Solver::clause_satisfied(const Clause &c) {
 	return get_value(c.watchers[0]->literal) || get_value(c.watchers[1]->literal);
 }
 
+// translate assignments back to original variables
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
 	for (int var = 1; var <= num_vars; var++) {
@@ -183,6 +159,7 @@ std::unordered_map<int, char> Solver::get_final_assignments() {
 	return final_assignments;
 }
 
+// evaluate a literal's value
 bool Solver::get_value(const int literal) {
 	const int var = literal < 0 ? -literal : literal;
 	if (assigned[var]) {
@@ -254,16 +231,39 @@ bool Solver::unit_propagation() {
 	return false;
 }
 
-void Solver::print_instance() const {
-    std::cout << "SAT Instance: " << num_vars << " variables, " << num_clauses << " clauses\n";
-    for (const auto& clause : clauses) {
-        for (const int lit : clause.literals) {
-            std::cout << lit << " ";
-        }
-        std::cout << "0\n";
-    }
+// increase VSIDS score
+void Solver::bump_activity(int var) {
+	vsids_scores[var] += bump_amount;
 }
 
+// decay current scores
+void Solver::decay_activities() {
+	for (double &score : vsids_scores) {
+		score *= decay_factor;
+	}
+}
+
+// check if restart threshold met
+bool Solver::check_restart() {
+	int restart_threshold = pow(growth_factor, restart_index) * base_conflict_limit;
+	if (conflicts >= restart_threshold) {
+		restart_index++;
+		conflicts = 0;
+		return true;
+	}
+	return false;
+}
+
+// reset all progress
+void Solver::restart() {
+	std::shuffle(std::begin(variables), std::end(variables), rng);
+	values = initial_values;
+	assigned = initial_assigned;
+	trail = initial_trail;
+	head_index = trail.size() - 1;
+}
+
+// verify that final assignments solve the original clauses
 bool Solver::verify_solution() {
 	auto final_assignments = get_final_assignments();
 	for (const auto& literals : original_clauses) {
@@ -281,6 +281,8 @@ bool Solver::verify_solution() {
 	return true;
 }
 
+// remove watcher from its current list
+// TODO: implement lazy deletes
 void Solver::delete_watch(const int literal, Watcher &w) {
 	if (watches[literal].empty()) return;
 
@@ -308,109 +310,10 @@ void Solver::print_trail() const {
 	std::cout << "]\n";
 }
 
-// TODO: should be const
-// void Solver::debug_print_state(int iteration) {
-// #ifdef DEBUG_MODE
-// 	std::cout << "========================" << iteration << std::endl;
-//     std::cout << "Current Solver State:\n";
-//
-//     std::cout << "\nAssignments:\n";
-//     for (int var = 1; var <= num_vars; var++) {
-//     	if (assigned[var]) {
-//     		std::cout << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
-//     	}
-//     }
-//
-//     std::cout << "\nTrail (Decision Order):\n";
-//     for (size_t i = 0; i < trail.size(); i++) {
-//         std::cout << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
-//     	if (trail[i].branch == FLIPPED) {
-//     		std::cout << " (branch flipped)" << "\n";
-//     	} else if (trail[i].branch == PROPAGATED)
-//     	std::cout << " (propagated)" << "\n";
-//
-//     }
-//
-//     std::cout << "\nClauses:\n";
-//     for (size_t i = 0; i < clauses.size(); i++) {
-//         const Clause* cl = clauses[i].get();
-//         std::cout << "Clause " << i << ": (";
-//         for (size_t j = 0; j < cl->literals.size(); j++) {
-//             int lit = cl->literals[j];
-//             int var = abs(lit);
-//             bool val = get_value(var);
-//             char assignChar = val ? 'T' : 'F';
-//             std::cout << lit << "[" << assignChar << "]";
-//             if (j < cl->literals.size() - 1)
-//                 std::cout << " ∨ ";
-//         }
-//         std::cout << ") ";
-//     	bool sat = clause_satisfied(*cl);
-//     	std::cout << (sat ? "SAT" : "UNSAT");
-//         std::cout << "\n";
-//     }
-// 	std::cout << "========================" << iteration << std::endl;
-// #endif
-// }
-//
-// void Solver::log_decision_path(const std::string &filename) {
-// #ifdef DEBUG_MODE
-//     std::ofstream log_file(filename, std::ios::app);
-//     if (!log_file) {
-//         std::cerr << "Error: Could not open log file." << std::endl;
-//         return;
-//     }
-//
-//     log_file << "================ DECISION PATH LOG ================" << iteration << "\n";
-//
-//     log_file << "\nAssignments:\n";
-//     for (int var = 1; var <= num_vars; var++) {
-//         if (assigned[var]) {
-//             log_file << "x" << var << " = " << (values[var] ? "TRUE" : "FALSE") << "\n";
-//         }
-//     }
-//
-//     log_file << "\nTrail (Decision Path):\n";
-//     for (size_t i = 0; i < trail.size(); i++) {
-//         log_file << "Level " << trail[i].decision_level << ": literal " << trail[i].literal;
-//         if (trail[i].branch == FLIPPED) {
-//             log_file << " (branch flipped)";
-//         } else if (trail[i].branch == PROPAGATED) {
-//             log_file << " (propagated)";
-//         }
-//         log_file << "\n";
-//     }
-//
-//     log_file << "\nClauses and Watched Literals:\n";
-//     for (size_t i = 0; i < clauses.size(); i++) {
-//         const Clause* cl = clauses[i].get();
-//         log_file << "Clause " << i << ": (";
-//         for (size_t j = 0; j < cl->literals.size(); j++) {
-//             int lit = cl->literals[j];
-//             int var = abs(lit);
-//             bool val = get_value(var);
-//             char assignChar = val ? 'T' : 'F';
-//             log_file << lit << "[" << assignChar << "]";
-//             if (j < cl->literals.size() - 1)
-//                 log_file << " ∨ ";
-//         }
-//         log_file << ") ";
-//
-//         bool sat = clause_satisfied(*cl);
-//         log_file << (sat? "SAT" : "UNSAT");
-//         log_file << "\n";
-//     }
-//
-//     log_file << "=================================================" << iteration << "\n\n";
-//     log_file.close();
-// #endif
-// }
-
-
+// TODO: probably leaking so much memory lolol
 Solver::~Solver() {
 	for (auto& clause : clauses) {
 		clause.watchers.clear();
 	}
 	clauses.clear();
 }
-

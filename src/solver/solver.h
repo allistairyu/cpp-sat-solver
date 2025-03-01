@@ -59,12 +59,9 @@ public:
 	Solver(int, int);
 	~Solver();
 
-	int add_variable(const int);
 	bool add_clause(Clause&);
 	bool solve();
 	bool unit_propagation();
-	bool pure_literal_elimination();
-	void search();
 	bool backtrack();
 	bool clause_satisfied(const Clause&);
 	bool get_value(int);
@@ -72,25 +69,15 @@ public:
 	bool verify_solution();
 	void delete_watch(int, Watcher&);
 	void debug_print_state(int);
-	void log_decision_path(const std::string &filename);
-
 	std::unordered_map<int, char> get_final_assignments();
-
-	void eliminate_pure_literals();
-
 	bool check_restart();
 	void restart();
+	void print_trail() const;
 
 	int conflicts = 0;
 	int base_conflict_limit = 1000;
-	int last_restart_conflict = 0;
 	double growth_factor = 10;
 	int restart_index = 0;
-	int excessive_restart_threshold = 5000;
-	std::uniform_int_distribution<int> noise;
-
-	void print_instance() const;
-	void print_trail() const;
 
 	int num_vars;
 	int num_clauses;
@@ -101,6 +88,7 @@ public:
 	std::vector<char> values;
 	std::vector<char> assigned;
 
+	// initial state for restarts
 	std::vector<char> initial_values;
 	std::vector<char> initial_assigned;
 	std::vector<Decision> initial_trail;
@@ -121,15 +109,14 @@ public:
 	// trail: stack of assignments
 	std::vector<Decision> trail;
 
-
+	// VSIDS heuristic
 	void bump_activity(int);
 	void decay_activities();
-	// std::unordered_map<int, double> vsids_scores;
 	std::vector<double> vsids_scores;
 	double decay_factor = 0.95;
 	double bump_amount = 1.0;
 
-
+	// rng for shuffling variables if restarts are enabled
 	std::default_random_engine rng;
 };
 
