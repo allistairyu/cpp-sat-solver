@@ -31,3 +31,17 @@ endif()
 
 # Define the executable
 add_executable(sat_solver ${SOURCES})
+
+# Release-only speedups: tune for the build machine's CPU and enable link-time optimization.
+# Turn off NATIVE_ARCH if the binary must run on a different machine than the one it was built on.
+option(NATIVE_ARCH "Compile with -march=native" ON)
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+    if(NATIVE_ARCH)
+        target_compile_options(sat_solver PRIVATE -march=native)
+    endif()
+    include(CheckIPOSupported)
+    check_ipo_supported(RESULT ipo_ok OUTPUT ipo_msg)
+    if(ipo_ok)
+        set_property(TARGET sat_solver PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+    endif()
+endif()
