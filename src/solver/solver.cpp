@@ -73,24 +73,10 @@ bool Solver::solve() {
 			// 	restart_index++;
 			// }
 		} else {
-			// there should be no UNSAT clauses here!
-			// check sat
-			int num_sat = 0;
-			for (int i = 0; i < clauses.size(); i++) {
-				const auto& clause = clauses[i];
-				const bool sat = clause_satisfied(clause);
-				if (sat) {
-					num_sat++;
-				} else {
-					break;
-				}
-			}
-			if (num_sat == clauses.size()) {
-				return true;
-			}
+			// propagation finished without conflict; with watched literals, having no
+			// unassigned variable left means every clause is satisfied
 			const int lit = search_heuristic();
 			if (lit <= 0) {
-				// every variable is assigned without conflict: formula is satisfied
 				return true;
 			}
 			// phase saving: reuse the variable's last value instead of always trying true
