@@ -1,40 +1,99 @@
 #include "dimacs_parser.h"
 #include <fstream>
-#include <sstream>
 #include <iostream>
+#include <stdexcept>
 
-std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) {
-    std::ifstream file(filename);
+namespace {
+
+// read the whole file into memory in one go
+std::string read_file(const std::string& filename) {
+    std::ifstream file(filename, std::ios::binary);
     if (!file.is_open()) {
         throw std::runtime_error("Error: Cannot open DIMACS file: " + filename);
     }
+    file.seekg(0, std::ios::end);
+    std::string buf(static_cast<size_t>(file.tellg()), '\0');
+    file.seekg(0, std::ios::beg);
+    file.read(&buf[0], buf.size());
+    return buf;
+}
 
-    std::string line;
+inline bool is_space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+
+inline void skip_line(const char*& p, const char* end) {
+    while (p < end && *p != '\n') p++;
+}
+
+// parse a (possibly negative) integer; p must point at a digit or sign
+inline int parse_int(const char*& p, const char* end) {
+    bool neg = false;
+    if (*p == '-') { neg = true; p++; }
+    else if (*p == '+') { p++; }
+    if (p >= end || *p < '0' || *p > '9') {
+        throw std::runtime_error("Error: Unexpected character in DIMACS file");
+    }
+    int v = 0;
+    while (p < end && *p >= '0' && *p <= '9') {
+        v = v * 10 + (*p - '0');
+        p++;
+    }
+    return neg ? -v : v;
+}
+
+} // namespace
+
+std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) {
+    const std::string buf = read_file(filename);
+    const char* p = buf.data();
+    const char* end = p + buf.size();
+
     std::unique_ptr<Solver> solver;
     int cur_variable = 1;
-    std::unordered_map<int, int> original_to_new_var;
-    std::unordered_map<int, int> new_to_original_var;
 
-    std::unordered_map<int, int> sign_count;
+    // renumbering tables indexed by variable (grown if the header undercounts)
+    std::vector<int> original_to_new_var(1, 0);
+    std::vector<int> new_to_original_var(1, 0);
+    // sign_count[2*v] = positive occurrences of new var v, [2*v+1] = negative
+    std::vector<int> sign_count(2, 0);
+    // seen_stamp[2*v(+1)] == current clause number if that original literal was
+    // already seen in this clause; replaces a per-clause unordered_set
+    std::vector<int> seen_stamp(2, -1);
 
-    std::vector<std::vector<int>> all_clauses;
+    // all clauses, flattened: original (deduplicated) literals + start offsets
+    std::vector<int> lits;
+    std::vector<size_t> starts;
 
-    while (std::getline(file, line)) {
-        std::istringstream iss(line);
-        std::vector<std::string> tokens;
-        std::string token;
+    auto ensure_var = [&](int var) {
+        if (var >= static_cast<int>(original_to_new_var.size())) {
+            original_to_new_var.resize(var + 1, 0);
+            seen_stamp.resize(2 * (static_cast<size_t>(var) + 1), -1);
+        }
+    };
 
-        while (iss >> token) tokens.push_back(token);
-        if (!tokens.empty() && tokens[0][0] == '%') break; // SATLIB end marker; the trailing "0" is not a clause
-        if (tokens.empty() || tokens[0] == "c") continue;
+    bool in_clause = false;
+    int clause_no = 0;
 
-        if (tokens[0] == "p") {
-            if (tokens.size() < 4 || tokens[1] != "cnf") {
+    while (p < end) {
+        const char c = *p;
+        if (is_space(c)) { p++; continue; }
+        if (c == 'c') { skip_line(p, end); continue; }
+        if (c == '%') break; // SATLIB end marker; the trailing "0" is not a clause
+        if (c == 'p') {
+            p++;
+            while (p < end && (*p == ' ' || *p == '\t')) p++;
+            if (end - p < 3 || std::string(p, 3) != "cnf") {
                 throw std::runtime_error("Error: Invalid problem line format");
             }
-            int numVars = std::stoi(tokens[2]);
-            int numClauses = std::stoi(tokens[3]);
+            p += 3;
+            while (p < end && (*p == ' ' || *p == '\t')) p++;
+            const int numVars = parse_int(p, end);
+            while (p < end && (*p == ' ' || *p == '\t')) p++;
+            const int numClauses = parse_int(p, end);
             solver = std::make_unique<Solver>(numVars, numClauses);
+            ensure_var(numVars);
+            lits.reserve(static_cast<size_t>(numClauses) * 3);
+            starts.reserve(static_cast<size_t>(numClauses) + 1);
+            skip_line(p, end);
             continue;
         }
 
@@ -42,94 +101,88 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             throw std::runtime_error("Error: DIMACS file does not have a problem line");
         }
 
-        std::vector<int> original_literals;
-        std::vector<int> clause_literals;
-        std::unordered_set<int> clause_seen;
-
-        for (size_t i = 0; i < tokens.size(); i++) {
-            int literal = std::stoi(tokens[i]);
-            if (literal == 0) break;
-            if (!clause_seen.insert(literal).second) {
-                continue;
-            }
-
-            int var = abs(literal);
-            assert(var != 0);
-            if (original_to_new_var.find(var) == original_to_new_var.end()) {
-                original_to_new_var[var] = cur_variable;
-                new_to_original_var[cur_variable] = var;
-                cur_variable++;
-            }
-            int new_literal = original_to_new_var[var];
-            if (literal < 0) {
-                new_literal = -new_literal;
-            }
-
-            sign_count[new_literal]++;
-
-            original_literals.push_back(literal);
-            clause_literals.push_back(new_literal);
+        const int literal = parse_int(p, end);
+        if (!in_clause) {
+            starts.push_back(lits.size());
+            in_clause = true;
+        }
+        if (literal == 0) {
+            in_clause = false;
+            clause_no++;
+            continue;
         }
 
-        all_clauses.push_back(original_literals);
+        const int var = literal < 0 ? -literal : literal;
+        ensure_var(var);
+        const size_t key = 2 * static_cast<size_t>(var) + (literal < 0);
+        if (seen_stamp[key] == clause_no) continue; // duplicate literal in clause
+        seen_stamp[key] = clause_no;
+
+        if (original_to_new_var[var] == 0) {
+            original_to_new_var[var] = cur_variable;
+            new_to_original_var.push_back(var);
+            sign_count.push_back(0);
+            sign_count.push_back(0);
+            cur_variable++;
+        }
+        sign_count[2 * original_to_new_var[var] + (literal < 0)]++;
+        lits.push_back(literal);
+    }
+    if (in_clause) clause_no++; // last clause had no terminating 0
+    starts.push_back(lits.size());
+
+    if (!solver) {
+        throw std::runtime_error("Error: DIMACS file does not have a problem line");
     }
 
-    file.close();
-
-    std::unordered_set<int> pure_literals;
+    // pure literal elimination
+    std::vector<char> pure(cur_variable, 0);
     for (int new_var = 1; new_var < cur_variable; new_var++) {
-        // assert(sign_count[var] || sign_count[-var]);
-        // int new_var = original_to_new_var[var];
-        assert(new_var > 0);
-        if (sign_count[new_var] == 0 || sign_count[-new_var] == 0) {
-            pure_literals.insert(new_var);
+        const int pos = sign_count[2 * new_var];
+        const int neg = sign_count[2 * new_var + 1];
+        if (pos == 0 || neg == 0) {
+            pure[new_var] = 1;
             solver->assigned[new_var] = 1;
-            solver->values[new_var] = sign_count[new_var] > 0;
+            solver->values[new_var] = pos > 0;
             Decision d;
-            d.literal = (sign_count[new_var] > 0) ? new_var : -new_var;
+            d.literal = (pos > 0) ? new_var : -new_var;
             d.branch = PROPAGATED;
             solver->trail.push_back(d);
         }
     }
 
-    for (const auto& original_literals : all_clauses) {
+    solver->original_clauses.reserve(clause_no);
+    for (int k = 0; k < clause_no; k++) {
+        const int* first = lits.data() + starts[k];
+        const int* last = lits.data() + starts[k + 1];
+        solver->original_clauses.emplace_back(first, last);
+
         bool contains_pure_literal = false;
-        for (int lit : original_literals) {
-            int new_var = original_to_new_var[abs(lit)];
-            if (pure_literals.count(new_var)) {
+        Clause temp_clause;
+        temp_clause.literals.reserve(last - first);
+        for (const int* q = first; q != last; q++) {
+            const int new_var = original_to_new_var[*q < 0 ? -*q : *q];
+            if (pure[new_var]) {
                 contains_pure_literal = true;
                 break;
             }
+            temp_clause.literals.push_back(*q > 0 ? new_var : -new_var);
         }
-
-        std::vector<int> clause_literals;
-        std::unordered_set<int> clause_seen;
-        for (int lit : original_literals) {
-            int new_var = original_to_new_var[abs(lit)];
-            int new_lit = lit > 0 ? new_var : -new_var;
-            if (!clause_seen.insert(new_lit).second) {
-                continue;
-            }
-            clause_literals.push_back(new_lit);
-        }
-
-        Clause temp_clause;
-        temp_clause.literals = clause_literals;
-        solver->original_clauses.push_back(original_literals);
-
         if (contains_pure_literal) {
             continue;
         }
 
-        // empty clause
+        // empty clause or conflicting units
         if (!solver->add_clause(temp_clause)) {
             return nullptr;
         }
-
     }
 
-    solver->original_to_new_var = original_to_new_var;
-    solver->new_to_original_var = new_to_original_var;
+    for (int new_var = 1; new_var < cur_variable; new_var++) {
+        const int orig = new_to_original_var[new_var];
+        solver->original_to_new_var[orig] = new_var;
+        solver->new_to_original_var[new_var] = orig;
+    }
     solver->num_vars = cur_variable - 1;
 
     return solver;
