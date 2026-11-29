@@ -62,6 +62,8 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     // all clauses, flattened: original (deduplicated) literals + start offsets
     std::vector<int> lits;
     std::vector<size_t> starts;
+    // tautology[k]: clause k contains both x and -x, so it is always satisfied
+    std::vector<char> tautology;
 
     auto ensure_var = [&](int var) {
         if (var >= static_cast<int>(original_to_new_var.size())) {
@@ -71,6 +73,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
     };
 
     bool in_clause = false;
+    bool taut_current = false;
     int clause_no = 0;
 
     while (p < end) {
@@ -107,6 +110,8 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
             in_clause = true;
         }
         if (literal == 0) {
+            tautology.push_back(taut_current);
+            taut_current = false;
             in_clause = false;
             clause_no++;
             continue;
@@ -117,6 +122,9 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         const size_t key = 2 * static_cast<size_t>(var) + (literal < 0);
         if (seen_stamp[key] == clause_no) continue; // duplicate literal in clause
         seen_stamp[key] = clause_no;
+        if (seen_stamp[key ^ 1] == clause_no) {
+            taut_current = true;
+        }
 
         if (original_to_new_var[var] == 0) {
             original_to_new_var[var] = cur_variable;
@@ -128,7 +136,10 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         sign_count[2 * original_to_new_var[var] + (literal < 0)]++;
         lits.push_back(literal);
     }
-    if (in_clause) clause_no++; // last clause had no terminating 0
+    if (in_clause) { // last clause had no terminating 0
+        tautology.push_back(taut_current);
+        clause_no++;
+    }
     starts.push_back(lits.size());
 
     if (!solver) {
@@ -156,6 +167,9 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         const int* first = lits.data() + starts[k];
         const int* last = lits.data() + starts[k + 1];
         solver->original_clauses.emplace_back(first, last);
+        if (tautology[k]) {
+            continue; // always satisfied; no need to give it to the solver
+        }
 
         bool contains_pure_literal = false;
         Clause temp_clause;
