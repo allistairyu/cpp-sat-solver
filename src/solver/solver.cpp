@@ -230,13 +230,19 @@ bool Solver::unit_propagation() {
 // increase VSIDS score
 void Solver::bump_activity(int var) {
 	vsids_scores[var] += bump_amount;
+	if (vsids_scores[var] > 1e100) {
+		// rescale everything to avoid overflow; relative order is unchanged
+		for (double &score : vsids_scores) {
+			score *= 1e-100;
+		}
+		bump_amount *= 1e-100;
+	}
 }
 
-// decay current scores
+// decay current scores: instead of shrinking every score (O(n)),
+// grow future bumps, which has the same effect on relative order
 void Solver::decay_activities() {
-	for (double &score : vsids_scores) {
-		score *= decay_factor;
-	}
+	bump_amount /= decay_factor;
 }
 
 // check if restart threshold met
