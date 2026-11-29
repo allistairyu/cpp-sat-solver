@@ -89,6 +89,7 @@ public:
 
 	std::vector<char> values;
 	std::vector<char> assigned;
+	std::vector<char> saved_phase; // last value each variable held (phase saving)
 
 	// initial state for restarts
 	std::vector<char> initial_values;

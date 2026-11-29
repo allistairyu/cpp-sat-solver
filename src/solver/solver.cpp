@@ -5,7 +5,7 @@
 Solver::Solver(const int vars, const int clauses) :
 	num_vars(vars), original_num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
-	assigned(vars + 1), values(vars + 1),
+	assigned(vars + 1), values(vars + 1), saved_phase(vars + 1, 1),
 	rng(42), initial_assigned(vars + 1),
 	initial_values(vars + 1), vsids_scores(vars + 1)
 {
@@ -93,10 +93,13 @@ bool Solver::solve() {
 				// every variable is assigned without conflict: formula is satisfied
 				return true;
 			}
-			assigned[abs(lit)] = true;
-			values[abs(lit)] = lit > 0;
+			// phase saving: reuse the variable's last value instead of always trying true
+			const int var = lit;
+			const int dec = saved_phase[var] ? var : -var;
+			assigned[var] = true;
+			values[var] = dec > 0;
 			Decision d;
-			d.literal = lit;
+			d.literal = dec;
 			d.decision_level = depth;
 			trail.push_back(d);
 			depth++;
@@ -118,6 +121,7 @@ bool Solver::backtrack() {
 			break;
 		} else {
 			bump_activity(abs(d.literal));
+			saved_phase[abs(d.literal)] = d.literal > 0;
 			assigned[abs(d.literal)] = false;
 			values[abs(d.literal)] = false;
 			trail.pop_back();
