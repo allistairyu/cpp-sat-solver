@@ -106,7 +106,6 @@ bool Solver::backtrack() {
 			values[abs(d.literal)] = d.literal > 0;
 			break;
 		} else {
-			bump_activity(abs(d.literal));
 			saved_phase[abs(d.literal)] = d.literal > 0;
 			assigned[abs(d.literal)] = false;
 			values[abs(d.literal)] = false;
@@ -205,7 +204,10 @@ bool Solver::unit_propagation() {
 
 			// no more literals to watch: unit clause
 			if (assigned[abs(w.other->literal)] && !get_value(w.other->literal)) {
-				// TODO: anything here?
+				// conflict: bump the variables of the falsified clause
+				for (const int lit : clause.literals) {
+					bump_activity(abs(lit));
+				}
 				return true;
 			}
 
@@ -219,9 +221,6 @@ bool Solver::unit_propagation() {
 			assigned[abs(w.other->literal)] = true;
 			values[abs(w.other->literal)] = w.other->literal > 0;
 			i++;
-			for (int literal : clause.literals) {
-				bump_activity(abs(literal));
-			}
 			// log_decision_path("solver_log.txt");
 		}
 	}
