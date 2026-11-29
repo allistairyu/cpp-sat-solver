@@ -188,12 +188,14 @@ bool Solver::unit_propagation() {
 				const bool val = get_value(clause.literals[j]);
 				if ((!assigned[abs(clause.literals[j])] || val) && clause.literals[j] != w.other->literal && clause.literals[j] != -literal) {
 					reassigned = true;
-					auto w_ptr = watches[-literal][i];
+					// move (not copy) the shared_ptr out to skip refcount updates;
+					// delete_watch then pops the empty slot
+					std::shared_ptr<Watcher> w_ptr = std::move(watches[-literal][i]);
 					delete_watch(-literal, *w_ptr);
 
 					w_ptr->watches_index = watches[clause.literals[j]].size();
 					w_ptr->literal = clause.literals[j];
-					watches[clause.literals[j]].push_back(w_ptr);
+					watches[clause.literals[j]].push_back(std::move(w_ptr));
 					break;
 				}
 			}
