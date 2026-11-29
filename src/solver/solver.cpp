@@ -3,7 +3,7 @@
 #include <fstream>
 
 Solver::Solver(const int vars, const int clauses) :
-	num_vars(vars), num_clauses(clauses),
+	num_vars(vars), original_num_vars(vars), num_clauses(clauses),
 	head_index(0), depth(0), watches(2 * (vars + 1)),
 	assigned(vars + 1), values(vars + 1),
 	rng(42), initial_assigned(vars + 1),
@@ -33,10 +33,10 @@ bool Solver::add_clause(Clause& c) {
 	} else {
 		const int lit1 = c.literals[0];
 		const int lit2 = c.literals[1];
-		const auto w1 = std::make_shared<Watcher>(clauses.size(), watches[lit1].size()); // TODO: just make these weak...
+		const auto w1 = std::make_shared<Watcher>(clauses.size(), watches[lit1].size());
 		const auto w2 = std::make_shared<Watcher>(clauses.size(), watches[lit2].size());
-		w1->other = w2;
-		w2->other = w1;
+		w1->other = w2.get();
+		w2->other = w1.get();
 		w1->literal =  lit1;
 		w2->literal = lit2;
 		watches[lit1].push_back(w1);
@@ -65,7 +65,7 @@ bool Solver::solve() {
 				return false;
 			}
 			conflicts++;
-			if (conflicts % 100) {
+			if (conflicts % 100 == 0) {
 				decay_activities();
 			}
 			// if (check_restart()) {
@@ -89,7 +89,10 @@ bool Solver::solve() {
 				return true;
 			}
 			const int lit = search_heuristic();
-			assert(lit);
+			if (lit <= 0) {
+				// every variable is assigned without conflict: formula is satisfied
+				return true;
+			}
 			assigned[abs(lit)] = true;
 			values[abs(lit)] = lit > 0;
 			Decision d;
@@ -150,6 +153,10 @@ bool Solver::clause_satisfied(const Clause &c) {
 // translate assignments back to original variables
 std::unordered_map<int, char> Solver::get_final_assignments() {
 	std::unordered_map<int, char> final_assignments;
+	// variables that appear in no clause can take any value; report them as false
+	for (int var = 1; var <= original_num_vars; var++) {
+		final_assignments[var] = false;
+	}
 	for (int var = 1; var <= num_vars; var++) {
 		int original_var = new_to_original_var[var];
 		assert(original_var > 0);
@@ -256,11 +263,11 @@ bool Solver::check_restart() {
 
 // reset all progress
 void Solver::restart() {
-	std::shuffle(std::begin(variables), std::end(variables), rng);
 	values = initial_values;
 	assigned = initial_assigned;
 	trail = initial_trail;
-	head_index = trail.size() - 1;
+	head_index = 0; // re-propagate every initial unit, not just the last one
+	depth = 0;
 }
 
 // verify that final assignments solve the original clauses
@@ -269,7 +276,8 @@ bool Solver::verify_solution() {
 	for (const auto& literals : original_clauses) {
 		bool sat = false;
 		for (const int& literal : literals) {
-			if ((literal > 0) == final_assignments[literal]) {
+			const auto it = final_assignments.find(abs(literal));
+			if (it != final_assignments.end() && (literal > 0) == static_cast<bool>(it->second)) {
 				sat = true;
 				break;
 			}
@@ -310,7 +318,6 @@ void Solver::print_trail() const {
 	std::cout << "]\n";
 }
 
-// TODO: probably leaking so much memory lolol
 Solver::~Solver() {
 	for (auto& clause : clauses) {
 		clause.watchers.clear();

@@ -11,11 +11,12 @@
 #include <bitset>
 #include <cassert>
 #include <random>
+#include <cmath>
 
 struct Watcher {
 	size_t clause_index; // clause being watched
 	int literal;
-	std::shared_ptr<Watcher> other;
+	Watcher* other = nullptr; // non-owning: partner is owned by the clause (a shared_ptr here formed a cycle and leaked)
 
 	size_t watches_index; // index in watches[lit] vector
 
@@ -80,6 +81,7 @@ public:
 	int restart_index = 0;
 
 	int num_vars;
+	int original_num_vars; // variable count from the 'p cnf' header
 	int num_clauses;
 	int head_index = 0;
 	int depth = 0;

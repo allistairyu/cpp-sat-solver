@@ -25,6 +25,7 @@ std::unique_ptr<Solver> DimacsParser::parseCNFFile(const std::string& filename) 
         std::string token;
 
         while (iss >> token) tokens.push_back(token);
+        if (!tokens.empty() && tokens[0][0] == '%') break; // SATLIB end marker; the trailing "0" is not a clause
         if (tokens.empty() || tokens[0] == "c") continue;
 
         if (tokens[0] == "p") {
