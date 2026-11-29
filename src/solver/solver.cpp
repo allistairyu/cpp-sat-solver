@@ -182,20 +182,26 @@ bool Solver::unit_propagation() {
 			// clause not satisfied; need to reassign watched literal
 			bool reassigned = false;
 			assert(w.clause_index < clauses.size() && "Clause index out of range"); // assert clause_index is valid
-			const auto& clause = clauses[w.clause_index];
+			auto& clause = clauses[w.clause_index];
+			auto& lits = clause.literals;
 
-			for (int j = 0; j < clause.literals.size(); j++) {
-				const bool val = get_value(clause.literals[j]);
-				if ((!assigned[abs(clause.literals[j])] || val) && clause.literals[j] != w.other->literal && clause.literals[j] != -literal) {
+			// the two watched literals always sit at lits[0] and lits[1],
+			// so the search for a replacement starts at index 2
+			const int pos = (lits[0] == -literal) ? 0 : 1;
+			assert(lits[pos] == -literal && lits[1 - pos] == w.other->literal);
+			for (size_t j = 2; j < lits.size(); j++) {
+				const int cand = lits[j];
+				if (!assigned[abs(cand)] || get_value(cand)) {
 					reassigned = true;
 					// move (not copy) the shared_ptr out to skip refcount updates;
 					// delete_watch then pops the empty slot
 					std::shared_ptr<Watcher> w_ptr = std::move(watches[-literal][i]);
 					delete_watch(-literal, *w_ptr);
 
-					w_ptr->watches_index = watches[clause.literals[j]].size();
-					w_ptr->literal = clause.literals[j];
-					watches[clause.literals[j]].push_back(std::move(w_ptr));
+					w_ptr->watches_index = watches[cand].size();
+					w_ptr->literal = cand;
+					watches[cand].push_back(std::move(w_ptr));
+					std::swap(lits[pos], lits[j]);
 					break;
 				}
 			}
